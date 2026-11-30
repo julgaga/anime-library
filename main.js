@@ -2896,21 +2896,30 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     });
   }
 
-  async function tryCapture(videoUrl) {
+  async function tryCapture(videoUrl, resourceType) {
     if (downloading || triedUrls.has(videoUrl)) return;
     triedUrls.add(videoUrl);
 
+    const host = (() => { try { return new URL(videoUrl).hostname; } catch { return '?'; } })();
     const isHls = /\.m3u8(\?|$)/i.test(videoUrl) || /\/hls\//i.test(videoUrl);
+
+    console.log(`[FRAnime] candidate: ${resourceType} | ${host} | ${videoUrl.substring(0, 120)}`);
 
     if (!isHls) {
       const head = await headCheck(videoUrl);
+      const sizeKB = Math.round(head.len / 1024);
+      console.log(`[FRAnime]   HEAD → ${head.status} | ${sizeKB} KB | ${head.ct || 'no-ct'}`);
       if (head.status >= 300 && head.status < 400 && head.location) {
-        return tryCapture(head.location);
+        console.log(`[FRAnime]   redirect → ${head.location.substring(0, 120)}`);
+        return tryCapture(head.location, 'redirect');
       }
-      if (head.ct.includes('text/html')) return;
-      if (head.len > 0 && head.len < MIN_VIDEO_BYTES) return;
+      if (head.ct.includes('text/html')) { console.log('[FRAnime]   SKIP (html)'); return; }
+      if (head.len > 0 && head.len < MIN_VIDEO_BYTES) { console.log(`[FRAnime]   SKIP (${sizeKB} KB < 1 MB = pub)`); return; }
+    } else {
+      console.log('[FRAnime]   HLS stream — ffmpeg');
     }
 
+    console.log('[FRAnime]   >>> DOWNLOADING');
     downloading = true;
     sendFranimeEvent({ phase: 'downloading', key: filename, filename, received: 0, total: 0 });
 
@@ -2919,6 +2928,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
     franimeDownloadFile(videoUrl, target, filename)
       .then(async () => {
+        console.log(`[FRAnime]   DONE → ${target}`);
         sendFranimeEvent({ phase: 'done', key: filename, filename });
         try { win.close(); } catch {}
         franimeBrowserWin = null;
@@ -2926,6 +2936,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
         sendFranimeEvent({ phase: 'idle', completed: 1, data: d });
       })
       .catch((e) => {
+        console.log(`[FRAnime]   FAIL: ${e.message} — retrying…`);
         downloading = false;
         sendFranimeEvent({ phase: 'retry', key: filename, error: e.message });
       });
@@ -2939,7 +2950,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     const isVideoUrl = looksLikeVideoUrl(details.url, details.resourceType);
     if (!isMedia && !isVideoUrl) return cb({});
 
-    tryCapture(details.url);
+    tryCapture(details.url, details.resourceType);
     cb({});
   });
 
