@@ -2722,7 +2722,46 @@ function looksLikeVideoUrl(url) {
   return FRANIME_VIDEO_PATTERNS.some((p) => p.test(url));
 }
 
+function findFfmpeg() {
+  const { execFileSync } = require('child_process');
+  try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return 'ffmpeg'; } catch {}
+  const local = path.join(app.getPath('userData'), 'ffmpeg' + (process.platform === 'win32' ? '.exe' : ''));
+  if (fs.existsSync(local)) return local;
+  return null;
+}
+
+function franimeDownloadHls(m3u8Url, target, key) {
+  const ffmpeg = findFfmpeg();
+  if (!ffmpeg) return Promise.reject(new Error('ffmpeg introuvable — installe ffmpeg pour télécharger les streams HLS'));
+  const partPath = target + '.part';
+  const dir = path.dirname(target);
+  fs.mkdirSync(dir, { recursive: true });
+
+  return new Promise((resolve, reject) => {
+    const { spawn } = require('child_process');
+    const args = ['-y', '-headers', 'Referer: https://franime.fr/\r\n',
+      '-i', m3u8Url, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', partPath];
+    const proc = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    proc.stderr.on('data', (d) => {
+      stderr += d.toString();
+      const m = stderr.match(/time=(\d+):(\d+):(\d+)/g);
+      if (m) sendFranimeEvent({ phase: 'progress', key, received: 0, total: 0, time: m[m.length - 1] });
+    });
+    proc.on('close', (code) => {
+      if (code !== 0) return reject(new Error(`ffmpeg exit ${code}`));
+      try { fs.renameSync(partPath, target); } catch {}
+      resolve();
+    });
+    proc.on('error', reject);
+  });
+}
+
 async function franimeDownloadFile(videoUrl, target, key) {
+  if (/\.m3u8(\?|$)/i.test(videoUrl) || /\/hls\//i.test(videoUrl)) {
+    return franimeDownloadHls(videoUrl, target, key);
+  }
+
   const partPath = target + '.part';
   await fsp.mkdir(path.dirname(target), { recursive: true });
 
@@ -2739,6 +2778,12 @@ async function franimeDownloadFile(videoUrl, target, key) {
         reject(new Error(`HTTP ${res.statusCode}`));
         return;
       }
+      const ct = (res.headers['content-type'] || '').toLowerCase();
+      if (ct.includes('text/html') || ct.includes('text/xml')) {
+        res.destroy();
+        reject(new Error('Réponse HTML, pas une vidéo'));
+        return;
+      }
       const total = parseInt(res.headers['content-length'], 10) || 0;
       let received = 0;
       const ws = fs.createWriteStream(partPath);
@@ -2749,6 +2794,11 @@ async function franimeDownloadFile(videoUrl, target, key) {
       });
       res.on('end', () => {
         ws.end(() => {
+          if (received < 50000) {
+            try { fs.unlinkSync(partPath); } catch {}
+            reject(new Error('Fichier trop petit — probablement pas une vidéo'));
+            return;
+          }
           fs.renameSync(partPath, target);
           resolve();
         });
