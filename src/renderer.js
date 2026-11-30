@@ -3906,12 +3906,14 @@ async function startFranimeDownload(anime, saison, ep, lang, lecteurIdx) {
   franimeDownloads.errors.delete(franimeEpKey(anime.id, saison.index, ep.index, lang));
   renderFranimeDetail();
 
+  const lecteurs = lang === 'vf' ? ep.vf : ep.vo;
   await window.api.franimeStartDownload({
     animeId: anime.id,
     saisonIdx: saison.index,
     epIdx: ep.index,
     lang,
     lecteurIdx,
+    lecteurCount: lecteurs ? lecteurs.length : 1,
     animeTitle: anime.title || anime.titleO,
     saisonTitle: saison.title || `S${String(saison.index + 1).padStart(2, '0')}`,
   });
