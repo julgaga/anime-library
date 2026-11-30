@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; media-src 'self' file: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' file: data:;" />
+<title>Shelf — bibliothèque d'anime</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Orbitron:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- Icon set: 24x24 line glyphs, inherit colour and stroke from CSS -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2 19 12 8 18.8z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7.5 5h3v14h-3zM13.5 5h3v14h-3z"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5.5 9.5 12 18 18.5z"/><path d="M6.5 5.5v13"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5.5 14.5 12 6 18.5z"/><path d="M17.5 5.5v13"/></symbol>
+    <symbol id="i-back10" viewBox="0 0 24 24"><path d="M11.4 5.4 7.9 8.5l3.5 3.1"/><path d="M8 8.5h4.9a6.3 6.3 0 1 1-6.2 7.4"/></symbol>
+    <symbol id="i-fwd10" viewBox="0 0 24 24"><path d="M12.6 5.4 16.1 8.5l-3.5 3.1"/><path d="M16 8.5h-4.9a6.3 6.3 0 1 0 6.2 7.4"/></symbol>
+    <symbol id="i-volume-high" viewBox="0 0 24 24"><path d="M4 9.5h3L11.5 6v12L7 14.5H4z"/><path d="M15 9.2a4 4 0 0 1 0 5.6"/><path d="M17.8 6.4a8 8 0 0 1 0 11.2"/></symbol>
+    <symbol id="i-volume-low" viewBox="0 0 24 24"><path d="M4 9.5h3L11.5 6v12L7 14.5H4z"/><path d="M15 9.2a4 4 0 0 1 0 5.6"/></symbol>
+    <symbol id="i-volume-mute" viewBox="0 0 24 24"><path d="M4 9.5h3L11.5 6v12L7 14.5H4z"/><path d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></symbol>
+    <symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M4 9.5V4h5.5M20 9.5V4h-5.5M4 14.5V20h5.5M20 14.5V20h-5.5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.4 4.8 4.8L19 7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5.2 20c0-3.7 3-6.1 6.8-6.1s6.8 2.4 6.8 6.1"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.4v2.3M12 18.3v2.3M20.6 12h-2.3M5.7 12H3.4M18.1 5.9l-1.7 1.7M7.6 16.4l-1.7 1.7M18.1 18.1l-1.7-1.7M7.6 7.6 5.9 5.9"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20.2 3.8v4.6h-4.6"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M6.6 3.6h11.9v16.8H6.6z"/><path d="M6.6 3.6A1.6 1.6 0 0 0 5 5.2v13.6a1.6 1.6 0 0 0 1.6 1.6"/><path d="M9.4 8h6.3M9.4 11.5h6.3M9.4 15h3.6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.6 6.6h14.8"/><path d="M9.6 6.6V4.9h4.8v1.7"/><path d="M6.6 6.6 7.5 20.1h9l.9-13.5"/><path d="M10.4 10.2v6M13.6 10.2v6"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 4.2 21.2 19.8H2.8z"/><path d="M12 9.8v4.4"/><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.6 6.1.8-4.5 4.2 1.2 6L12 17.3l-5.4 2.9 1.2-6-4.5-4.2 6.1-.8z"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14.2 4.4h5.4v5.4"/><path d="M19.6 4.4 11 13"/><path d="M17.8 14v4.4a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 18.4V7.8a1.6 1.6 0 0 1 1.6-1.6H10"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6"/><path d="m12 12 6.4-4.8"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-unlink" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><path d="M6.6 17.4 17.4 6.6"/></symbol>
+    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.4"/><circle cx="9" cy="9" r="1.25" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.25" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.25" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.25" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 14.8A8.6 8.6 0 0 1 9.2 3.8a8.6 8.6 0 1 0 11 11z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.9"/><path d="M12 2.6v2.2M12 19.2v2.2M21.4 12h-2.2M4.8 12H2.6M18.6 5.4l-1.6 1.6M7 17l-1.6 1.6M18.6 18.6 17 17M7 7 5.4 5.4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.8v11"/><path d="M7.6 10.4 12 14.8l4.4-4.4"/><path d="M4.4 19.4h15.2"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.6h10.2a4 4 0 0 0 .3-8 5.6 5.6 0 0 0-10.8 1.3A3.4 3.4 0 0 0 7 18.6z"/><path d="M12 11.2v5.4"/><path d="m9.7 14.4 2.3 2.3 2.3-2.3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 19.2V8.2"/><path d="M7.6 12.6 12 8.2l4.4 4.4"/><path d="M4.4 4.6h15.2"/></symbol>
+    <symbol id="i-command" viewBox="0 0 24 24"><path d="M9 9h6v6H9z"/><path d="M9 9V7.2A2.6 2.6 0 1 0 6.4 9.8H9m6-.8V7.2a2.6 2.6 0 1 1 2.6 2.6H15M9 15v1.8a2.6 2.6 0 1 1-2.6-2.6H9m6 .8v1.8a2.6 2.6 0 1 0 2.6-2.6H15"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.6" y="5" width="16.8" height="14" rx="2.2"/><circle cx="8.6" cy="10" r="1.5"/><path d="m4.4 17.4 4.6-4.6 3.4 3.4 3-3 4.2 4.2"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19.2 12H4.8"/><path d="m10.8 6-6 6 6 6"/></symbol>
+    <symbol id="i-blocked" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6.3 6.3 17.7 17.7"/></symbol>
+    <symbol id="i-shelf" viewBox="0 0 24 24"><rect x="3.4" y="4" width="5.4" height="16" rx="1.4"/><rect x="10.2" y="4" width="4.2" height="16" rx="1.4"/><path d="m17.4 5 3.2 13.6-2.6.6L14.8 5.6z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.4"/><path d="m15.8 15.8 4.4 4.4"/></symbol>
+  </svg>
+
+  <!-- Wallpaper layer: the chosen image, blurred and dimmed, behind everything -->
+  <div id="appBackdrop" class="app-backdrop" aria-hidden="true"></div>
+
+  <div id="welcomeScreen" class="welcome-screen">
+    <div class="welcome-logo-mark"></div>
+    <div class="welcome-brand">SHELF</div>
+    <div class="welcome-text" id="welcomeText">Bienvenue</div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"></span>
+      <span class="brand-name">SHELF</span>
+    </div>
+    <div class="search-wrap">
+      <input id="search" type="text" placeholder="Chercher dans ta collection…" autocomplete="off" />
+    </div>
+    <div class="actions">
+      <button id="paletteBtn" class="btn ghost" title="Palette de commandes (Ctrl+K)"><svg class="ico" aria-hidden="true"><use href="#i-command"></use></svg> Ctrl K</button>
+      <button id="profileBtn" class="btn ghost" title="Voir tes statistiques"><svg class="ico" aria-hidden="true"><use href="#i-user"></use></svg> Profil</button>
+      <button id="settingsBtn" class="btn ghost" title="Paramètres"><svg class="ico" aria-hidden="true"><use href="#i-settings"></use></svg> Paramètres</button>
+      <button id="rescanBtn" class="btn ghost" title="Rescanner les dossiers"><span class="spin-icon"><svg class="ico" aria-hidden="true"><use href="#i-refresh"></use></svg></span> Rescanner</button>
+      <button id="addFolderBtn" class="btn primary"><svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg> Ajouter un dossier</button>
+    </div>
+  </header>
+
+  <div id="scanProgress" class="scan-progress hidden">
+    <div class="scan-progress-bar"><div id="scanProgressFill" class="scan-progress-fill"></div></div>
+    <span id="scanProgressLabel" class="scan-progress-label">Analyse…</span>
+  </div>
+
+  <div id="storageWarningBanner" class="storage-banner hidden">
+    <span class="storage-banner-icon"><svg class="ico" aria-hidden="true"><use href="#i-warning"></use></svg></span>
+    <span id="storageBannerText">Espace de stockage rempli</span>
+    <button id="dismissStorageBanner" class="storage-banner-close" title="Fermer"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <button id="notebookBtn" class="btn primary sidebar-nav-btn"><svg class="ico" aria-hidden="true"><use href="#i-book"></use></svg> Mon carnet</button>
+
+      <div class="sidebar-section-title">Dossiers suivis</div>
+      <div id="folderList" class="folder-list"></div>
+
+      <div class="sidebar-section-title stats-title">Étiquettes</div>
+      <div id="tagCloud" class="tag-cloud"></div>
+
+      <div class="sidebar-section-title stats-title">Progression</div>
+      <div id="stats" class="stats"></div>
+
+      <button id="deleteAllWatchedBtn" class="btn tiny danger full-width"><svg class="ico" aria-hidden="true"><use href="#i-trash"></use></svg> Supprimer tous les épisodes vus</button>
+    </aside>
+
+    <main class="content">
+      <section id="continueSection" class="continue-section hidden">
+        <div class="sidebar-section-title">Reprendre</div>
+        <div id="continueRow" class="continue-row"></div>
+      </section>
+
+      <div id="libraryToolbar" class="toolbar hidden">
+        <div class="filter-chips" id="filterChips">
+          <button class="chip active" data-filter="all">Tout</button>
+          <button class="chip" data-filter="inprogress">En cours</button>
+          <button class="chip" data-filter="unstarted">Jamais commencées</button>
+          <button class="chip" data-filter="done">Terminées</button>
+          <button class="chip" data-filter="movie">Films</button>
+        </div>
+        <div class="toolbar-right">
+          <select id="sortSelect" class="hud-select" title="Trier">
+            <option value="title">Titre (A→Z)</option>
+            <option value="recent">Vu récemment</option>
+            <option value="progress">Progression</option>
+            <option value="remaining">Épisodes restants</option>
+            <option value="size">Taille sur le disque</option>
+            <option value="rating">Ma note</option>
+          </select>
+          <button id="sessionBtn" class="btn ghost small" title="Composer une seance selon le temps disponible"><svg class="ico" aria-hidden="true"><use href="#i-play"></use></svg> Dose du jour</button>
+          <button id="organiseBtn" class="btn ghost small" title="Ranger les fichiers isoles"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg> Ranger</button>
+          <button id="cloudBtn" class="btn ghost small" title="Animés stockés sur ton serveur Discord"><svg class="ico" aria-hidden="true"><use href="#i-cloud"></use></svg> <span id="cloudBtnLabel">Discord</span></button>
+          <button id="randomBtn" class="btn ghost small" title="Lancer un épisode non vu au hasard"><svg class="ico" aria-hidden="true"><use href="#i-dice"></use></svg> Surprends-moi</button>
+        </div>
+      </div>
+
+      <div id="activeTagFilter" class="active-tag-filter hidden"></div>
+
+      <div id="emptyState" class="empty-state hidden">
+        <div class="empty-glyph"><svg class="ico" aria-hidden="true"><use href="#i-shelf"></use></svg></div>
+        <h2>Ta bibliothèque est vide</h2>
+        <p>Ajoute un dossier contenant tes animes — chaque sous-dossier devient une série, chaque vidéo une fiche épisode.</p>
+        <button id="emptyAddBtn" class="btn primary"><svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg> Ajouter un dossier</button>
+      </div>
+
+      <div id="noResults" class="empty-state hidden">
+        <div class="empty-glyph"><svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg></div>
+        <h2>Aucun résultat</h2>
+        <p>Aucune série ne correspond à ce filtre ou à cette recherche.</p>
+      </div>
+
+      <div id="grid" class="grid"></div>
+    </main>
+  </div>
+
+  <!-- Detail panel -->
+  <div id="overlay" class="overlay hidden"></div>
+  <aside id="detailPanel" class="detail-panel hidden">
+    <button id="closeDetail" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <div class="detail-header">
+      <div class="detail-poster-wrap">
+        <img id="detailPoster" class="detail-poster" src="" alt="" />
+        <button id="changePosterBtn" class="btn tiny ghost poster-edit">Changer l'affiche</button>
+      </div>
+      <div class="detail-meta">
+        <div class="detail-title-row">
+          <h1 id="detailTitle" contenteditable="true" spellcheck="false"></h1>
+        </div>
+        <div class="detail-sub">
+          <span id="detailCount"></span> · <span id="detailSize"></span>
+        </div>
+        <div class="detail-progress-track">
+          <div id="detailProgressFill" class="detail-progress-fill"></div>
+        </div>
+        <div class="detail-buttons">
+          <button id="playNextBtn" class="btn primary small"><svg class="ico solid" aria-hidden="true"><use href="#i-play"></use></svg> Reprendre</button>
+          <button id="identifyBtn" class="btn ghost small"><svg class="ico" aria-hidden="true"><use href="#i-scan"></use></svg> Identifier</button>
+        </div>
+        <div class="detail-buttons">
+          <button id="markAllBtn" class="btn ghost small">Tout marquer vu</button>
+          <button id="markNoneBtn" class="btn ghost small">Tout marquer non-vu</button>
+        </div>
+        <div class="detail-buttons">
+          <button id="deleteWatchedBtn" class="btn danger small"><svg class="ico" aria-hidden="true"><use href="#i-trash"></use></svg> Supprimer les épisodes vus</button>
+          <button id="deleteShowBtn" class="btn danger small"><svg class="ico" aria-hidden="true"><use href="#i-trash"></use></svg> Supprimer la série</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-scroll">
+      <div id="detailMetaBlock" class="detail-meta-block hidden"></div>
+
+      <div id="paceBlock" class="pace-block hidden"></div>
+
+      <div class="detail-section">
+        <div class="settings-section-title">Ma fiche</div>
+        <div class="rating-row">
+          <span class="rating-label">Ma note</span>
+          <div id="ratingStars" class="rating-stars"></div>
+        </div>
+        <div class="tag-editor">
+          <div id="showTags" class="show-tags"></div>
+          <input id="tagInput" class="tag-input" type="text" placeholder="+ étiquette (Entrée)" maxlength="24" />
+        </div>
+        <textarea id="showNotes" class="notes-input" rows="3" placeholder="Tes notes sur cette série…"></textarea>
+      </div>
+
+      <div class="detail-section">
+        <div class="settings-section-title">Épisodes</div>
+        <div class="episode-list" id="episodeList"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Built-in player -->
+  <div id="playerView" class="player-view hidden">
+    <div class="player-topbar">
+      <button id="playerBack" class="btn ghost small"><svg class="ico" aria-hidden="true"><use href="#i-arrow-left"></use></svg> Retour</button>
+      <div class="player-title" id="playerTitle"></div>
+      <div class="player-actions">
+        <button id="playerExternalBtn" class="btn ghost small"><svg class="ico" aria-hidden="true"><use href="#i-external"></use></svg> Lecteur externe</button>
+      </div>
+    </div>
+
+    <div class="player-stage">
+      <div class="player-shell" id="playerShell">
+        <video id="playerVideo" class="player-video" preload="metadata"></video>
+
+        <div id="playerStatus" class="player-status"></div>
+
+        <button id="skipIntroBtn" class="skip-intro hidden" type="button">
+          Passer l'intro
+          <svg class="ico" aria-hidden="true"><use href="#i-fwd10"></use></svg>
+        </button>
+
+        <button id="centerToggle" class="center-toggle" type="button" aria-label="Lecture ou pause">
+          <span id="centerGlyph"><svg class="ico solid" aria-hidden="true"><use href="#i-play"></use></svg></span>
+        </button>
+
+        <div id="bookmarkPrompt" class="bookmark-prompt hidden">
+          <span class="bookmark-prompt-time" id="bookmarkTime">0:00</span>
+          <input id="bookmarkNote" type="text" class="bookmark-input" placeholder="Note (facultative), Entrée pour valider" maxlength="200" />
+          <button id="bookmarkSave" class="btn primary small">Poser</button>
+        </div>
+
+        <div id="playerControls" class="player-controls">
+          <div class="seek-bar" id="seekBar">
+            <div class="seek-track">
+              <div class="seek-buffered" id="seekBuffered"></div>
+              <div class="seek-played" id="seekPlayed"></div>
+            </div>
+            <div class="seek-knob" id="seekKnob"></div>
+            <div class="seek-tooltip hidden" id="seekTooltip">0:00</div>
+            <div class="bookmark-bar hidden" id="bookmarkBar"></div>
+          </div>
+
+          <div class="controls-row">
+            <button id="playerPrevBtn" class="pc-btn" type="button" title="Épisode précédent (P)"><svg class="ico solid" aria-hidden="true"><use href="#i-prev"></use></svg></button>
+            <button id="btnBack10" class="pc-btn" type="button" title="Reculer de 10 s (←)"><svg class="ico" aria-hidden="true"><use href="#i-back10"></use></svg></button>
+            <button id="btnPlay" class="pc-btn play" type="button" title="Lecture / pause (Espace)"><svg class="ico solid" aria-hidden="true"><use href="#i-play"></use></svg></button>
+            <button id="btnFwd10" class="pc-btn" type="button" title="Avancer de 10 s (→)"><svg class="ico" aria-hidden="true"><use href="#i-fwd10"></use></svg></button>
+            <button id="playerNextBtn" class="pc-btn" type="button" title="Épisode suivant (N)"><svg class="ico solid" aria-hidden="true"><use href="#i-next"></use></svg></button>
+
+            <div class="time-readout">
+              <span id="timeCurrent">0:00</span><span class="time-sep">/</span><span id="timeTotal">0:00</span>
+            </div>
+
+            <div class="controls-spacer"></div>
+
+            <div class="volume-group">
+              <button id="btnMute" class="pc-btn" type="button" title="Couper le son (M)"><svg class="ico" aria-hidden="true"><use href="#i-volume-high"></use></svg></button>
+              <input id="volumeSlider" class="volume-slider" type="range" min="0" max="1" step="0.02" value="1" title="Volume" />
+            </div>
+
+            <select id="playerSubSelect" class="hud-select mini hidden" title="Sous-titres"></select>
+            <select id="speedSelect" class="hud-select mini" title="Vitesse de lecture">
+              <option value="0.5">0,5×</option>
+              <option value="0.75">0,75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1,25×</option>
+              <option value="1.5">1,5×</option>
+              <option value="2">2×</option>
+            </select>
+            <button id="markIntroBtn" class="pc-btn mark-intro" type="button" title="Marquer le début puis la fin de l'intro">Marquer l'intro</button>
+                        <button id="bookmarkBtn" class="pc-btn" type="button" title="Poser un repère (B)"><svg class="ico" aria-hidden="true"><use href="#i-star"></use></svg></button>
+                        <button id="btnFullscreen" class="pc-btn" type="button" title="Plein écran (F)"><svg class="ico" aria-hidden="true"><use href="#i-fullscreen"></use></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="playerFallback" class="player-fallback hidden">
+        <div class="empty-glyph"><svg class="ico" aria-hidden="true"><use href="#i-blocked"></use></svg></div>
+        <h2>Format non lisible dans Shelf</h2>
+        <p id="playerFallbackText">Ce conteneur n'est pas supporté par le moteur intégré. Ouvre-le dans ton lecteur habituel.</p>
+        <button id="playerFallbackOpen" class="btn primary"><svg class="ico" aria-hidden="true"><use href="#i-external"></use></svg> Ouvrir dans le lecteur externe</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command palette -->
+  <div id="paletteOverlay" class="palette-overlay hidden">
+    <div class="command-palette">
+      <input id="paletteInput" class="palette-input" type="text" placeholder="Chercher une série ou lancer une action…" autocomplete="off" />
+      <div id="paletteResults" class="palette-results"></div>
+      <div class="palette-hint">↑ ↓ naviguer · ↵ valider · Échap fermer</div>
+    </div>
+  </div>
+
+  <!-- Metadata identification -->
+  <div id="metaOverlay" class="overlay hidden"></div>
+  <aside id="metaModal" class="meta-modal hidden">
+    <button id="closeMeta" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <h1 class="stats-title-main">Identifier</h1>
+    <p class="stats-sub" id="metaModalSub">Récupère le synopsis, la note, les genres et l'affiche depuis AniList, ou Kitsu si AniList est indisponible.</p>
+    <div class="meta-search-row">
+      <input id="metaSearchInput" class="settings-text-input" type="text" placeholder="Nom de l'anime…" />
+      <button id="metaSearchBtn" class="btn primary small">Chercher</button>
+    </div>
+    <div id="metaResults" class="meta-results"></div>
+  </aside>
+
+  <!-- Tonight's session -->
+  <div id="sessionOverlay" class="overlay hidden"></div>
+  <aside id="sessionPanel" class="stats-panel hidden">
+    <button id="closeSession" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <h1 class="stats-title-main">La dose du jour</h1>
+    <p class="stats-sub">Dis-moi combien de temps tu as, je compose la séance.</p>
+
+    <div class="session-times" id="sessionTimes">
+      <button class="session-time" data-minutes="25">25 min</button>
+      <button class="session-time" data-minutes="50">50 min</button>
+      <button class="session-time active" data-minutes="60">1 h</button>
+      <button class="session-time" data-minutes="120">2 h</button>
+      <button class="session-time" data-minutes="180">3 h</button>
+    </div>
+
+    <p id="sessionSummary" class="settings-note"></p>
+    <div id="sessionList" class="session-list"></div>
+  </aside>
+
+  <!-- Automatic filing -->
+  <div id="organiseOverlay" class="overlay hidden"></div>
+  <aside id="organisePanel" class="stats-panel hidden">
+    <button id="closeOrganise" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <h1 class="stats-title-main">Ranger les nouveaux fichiers</h1>
+    <p class="stats-sub">Les fichiers isolés sont renommés selon la convention déjà utilisée par chaque série.</p>
+
+    <p id="organiseSummary" class="settings-note"></p>
+    <div id="organiseList" class="organise-list"></div>
+    <button id="organiseApply" class="btn primary organise-apply" disabled>Appliquer le rangement</button>
+  </aside>
+
+  <!-- Animés stockés sur un forum Discord -->
+  <div id="cloudOverlay" class="overlay hidden"></div>
+  <aside id="cloudPanel" class="stats-panel hidden">
+    <button id="closeCloud" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <h1 class="stats-title-main">Sur Discord</h1>
+    <p class="stats-sub" id="cloudSub">Les animés rangés sur ton forum, à télécharger quand tu veux.</p>
+
+    <div id="cloudNow" class="cloud-now hidden">
+      <div class="cloud-now-head">
+        <span class="cloud-now-name" id="cloudNowName"></span>
+        <button id="cloudCancel" class="btn tiny ghost">Tout annuler</button>
+      </div>
+      <div class="cloud-now-track"><div class="cloud-now-fill" id="cloudNowFill"></div></div>
+      <div class="cloud-now-meta" id="cloudNowMeta"></div>
+    </div>
+
+    <div class="cloud-toolbar">
+      <p id="cloudSummary" class="settings-note"></p>
+      <button id="cloudRefresh" class="btn tiny ghost"><svg class="ico" aria-hidden="true"><use href="#i-refresh"></use></svg> Actualiser</button>
+    </div>
+    <div id="cloudList" class="cloud-list"></div>
+  </aside>
+
+  <!-- Profile / stats panel -->
+  <div id="statsOverlay" class="overlay hidden"></div>
+  <aside id="statsPanel" class="stats-panel hidden">
+    <button id="closeStats" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <h1 class="stats-title-main">Ton profil</h1>
+    <p class="stats-sub" id="statsProbeNote"></p>
+    <p id="archiveNote" class="archive-note hidden"></p>
+
+    <div class="stats-grid">
+      <div class="stat-card big">
+        <div class="stat-label">Temps total visionné</div>
+        <div class="stat-value" id="statTotalTime">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Épisodes vus</div>
+        <div class="stat-value" id="statEpisodesWatched">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Séries suivies</div>
+        <div class="stat-value" id="statShowsCount">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Temps restant estimé</div>
+        <div class="stat-value" id="statTimeLeft">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Série la plus regardée</div>
+        <div class="stat-value small" id="statTopShow">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Série à marathoner</div>
+        <div class="stat-value small" id="statMarathonShow">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Série de jours (streak)</div>
+        <div class="stat-value" id="statStreak">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Jour préféré</div>
+        <div class="stat-value small" id="statBestDay">—</div>
+      </div>
+    </div>
+
+    <div class="stats-section-title">Activité sur l'année</div>
+    <div class="heatmap-wrap">
+      <div id="heatmapMonths" class="heatmap-months"></div>
+      <div id="activityHeatmap" class="heatmap"></div>
+      <div class="heatmap-legend">
+        <span>moins</span>
+        <span class="heatmap-cell level-0"></span>
+        <span class="heatmap-cell level-1"></span>
+        <span class="heatmap-cell level-2"></span>
+        <span class="heatmap-cell level-3"></span>
+        <span class="heatmap-cell level-4"></span>
+        <span>plus</span>
+      </div>
+    </div>
+
+    <div class="stats-section-title">Santé de la bibliothèque</div>
+    <p id="healthSummary" class="settings-note"></p>
+    <div id="healthReport" class="health-report"></div>
+
+    <div class="stats-section-title">Activité récente</div>
+    <div id="recentActivity" class="recent-activity"></div>
+  </aside>
+
+  <!-- Settings panel -->
+  <div id="settingsOverlay" class="overlay hidden"></div>
+  <aside id="settingsPanel" class="stats-panel hidden">
+    <button id="closeSettings" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <h1 class="stats-title-main">Paramètres</h1>
+    <p class="stats-sub">Personnalise l'apparence de ta bibliothèque.</p>
+
+    <div class="settings-section-title">Général</div>
+    <div class="settings-block">
+      <label class="settings-label" for="userNameInput">Ton prénom</label>
+      <input id="userNameInput" type="text" class="settings-text-input" placeholder="ex: Julien" maxlength="30" />
+    </div>
+
+    <div class="settings-section-title">Lecture</div>
+    <div class="settings-block">
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="internalPlayerToggle">Lecteur intégré (mp4, webm, mov)</label>
+        <input id="internalPlayerToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="autoWatchedToggle">Marquer « vu » automatiquement à 90 %</label>
+        <input id="autoWatchedToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="autoSkipToggle">Passer l'intro automatiquement</label>
+        <input id="autoSkipToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+      <p class="settings-note">Les formats non supportés (.mkv, .avi…) s'ouvrent dans ton lecteur système.</p>
+    </div>
+
+    <div class="settings-section-title">Thème</div>
+    <div class="settings-block">
+      <label class="settings-label">Luminosité</label>
+      <div class="segmented" id="themeSegmented">
+        <button class="seg-btn" data-value="dark"><svg class="ico" aria-hidden="true"><use href="#i-moon"></use></svg> Sombre</button>
+        <button class="seg-btn" data-value="light"><svg class="ico" aria-hidden="true"><use href="#i-sun"></use></svg> Clair</button>
+      </div>
+
+      <label class="settings-label">Couleurs</label>
+      <div class="palette-row" id="paletteRow"></div>
+
+      <div class="custom-colors-row">
+        <div class="custom-color-item">
+          <label class="settings-label" for="accentPrimaryPicker">Accent principal</label>
+          <input id="accentPrimaryPicker" type="color" class="color-picker" />
+        </div>
+        <div class="custom-color-item">
+          <label class="settings-label" for="accentSecondaryPicker">Accent secondaire</label>
+          <input id="accentSecondaryPicker" type="color" class="color-picker" />
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-section-title">Stockage</div>
+    <div class="settings-block">
+      <label class="settings-label" for="storageLimitInput">Limite de stockage (Go) <span class="settings-value">0 = illimité</span></label>
+      <input id="storageLimitInput" type="number" min="0" step="1" class="settings-text-input" placeholder="ex: 500" />
+    </div>
+
+    <div class="settings-section-title">Synopsis</div>
+    <div class="settings-block">
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="translateToggle">Traduire les synopsis en français</label>
+        <input id="translateToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+      <p class="settings-note">
+        AniList ne fournit ses synopsis qu'en anglais. La traduction est faite une seule fois
+        par série, puis conservée. Sans clé, un service gratuit est utilisé — correct, mais
+        perfectible. Une clé DeepL gratuite donne un français nettement meilleur.
+      </p>
+      <label class="settings-label" for="deeplKeyInput">Clé DeepL <span class="settings-value">facultatif</span></label>
+      <input id="deeplKeyInput" type="password" class="settings-text-input" placeholder="xxxxxxxx-xxxx-...:fx" autocomplete="off" />
+      <div class="detail-buttons" style="margin-top:14px">
+        <button id="translateAllBtn" class="btn ghost small">Traduire les fiches existantes</button>
+      </div>
+      <p id="translateStatus" class="settings-note"></p>
+    </div>
+
+    <div class="settings-section-title">Discord</div>
+    <div class="settings-block">
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="discordToggle">Afficher une activité Discord pendant la lecture</label>
+        <input id="discordToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="discordTitleToggle">Afficher le titre exact de l'anime</label>
+        <input id="discordTitleToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+      <p class="settings-note">
+        Nécessite que Discord tourne sur ce PC. Rien n'est envoyé si Discord est fermé —
+        la connexion se fait uniquement en local.
+      </p>
+      <p id="discordStatus" class="settings-note discord-status"></p>
+    </div>
+
+    <div class="settings-section-title">Stockage Discord</div>
+    <div class="settings-block">
+      <p class="settings-note">
+        Liste les animés rangés sur un forum de ton serveur (un post par série) pour les télécharger à la demande.
+        Il faut un bot : dans le portail développeur Discord, onglet <b>Bot</b>, active <b>Message Content Intent</b>
+        et copie le token, puis invite le bot sur ton serveur avec les droits « Voir les salons » et
+        « Voir l'historique des messages ».
+      </p>
+      <label class="settings-label" for="botTokenInput">Token du bot</label>
+      <div class="cloud-token-row">
+        <input id="botTokenInput" type="password" class="settings-text-input" placeholder="Colle le token ici" autocomplete="off" spellcheck="false" />
+        <button id="botConnectBtn" class="btn primary small">Connecter</button>
+      </div>
+      <div id="forumPickRow" class="cloud-forum-row hidden">
+        <label class="settings-label" for="forumSelect">Forum où sont rangés les animés</label>
+        <select id="forumSelect" class="hud-select cloud-forum-select"></select>
+      </div>
+      <p id="cloudStatus" class="settings-note"></p>
+
+      <div class="cloud-sub-title">Clic droit dans Discord</div>
+      <p class="settings-note">
+        Pour les serveurs où tu ne peux pas inviter le bot : ajoute l'appli à ton propre compte, puis dans Discord
+        fais clic droit sur un message → <b>Applications</b> → <b>Télécharger avec Shelf</b>. L'épisode arrive tout seul
+        dans ta bibliothèque, à condition que Shelf soit ouvert. Avant d'ajouter l'appli, coche
+        <b>User Install</b> dans l'onglet <b>Installation</b> du portail développeur.
+      </p>
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="userAppToggle">Activer sur ce PC</label>
+        <input id="userAppToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+      <p id="userAppStatus" class="settings-note"></p>
+      <button id="userAppInstallBtn" class="btn small ghost hidden"><svg class="ico" aria-hidden="true"><use href="#i-external"></use></svg> Ajouter l'appli à mon compte Discord</button>
+
+      <p class="settings-note cloud-privacy">Le token reste chiffré sur ce PC : il n'est ni synchronisé, ni inclus dans les sauvegardes.</p>
+      <button id="botForgetBtn" class="btn tiny ghost hidden">Oublier le token sur ce PC</button>
+    </div>
+
+    <div class="settings-section-title">Accès mobile</div>
+    <div class="settings-block">
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="mobileAccessToggle">Ouvrir « Mon carnet » sur le téléphone</label>
+        <input id="mobileAccessToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+      <p class="settings-note">
+        Ton PC sert une petite page web à ton téléphone, sur le même Wi-Fi. Seul le carnet est
+        accessible — aucune vidéo, aucun accès au reste du disque. Les connexions venant d'une
+        adresse publique sont refusées : le réseau local uniquement, jamais Internet.
+      </p>
+
+      <div id="mobileDetails" class="mobile-details hidden">
+        <div class="mobile-step">
+          <span class="mobile-step-num">1</span>
+          <div>
+            <div class="mobile-step-label">Sur ton téléphone, ouvre cette adresse</div>
+            <div id="mobileUrls" class="mobile-urls"></div>
+          </div>
+        </div>
+        <div class="mobile-step">
+          <span class="mobile-step-num">2</span>
+          <div>
+            <div class="mobile-step-label">Puis saisis ce code</div>
+            <div id="mobilePin" class="mobile-pin">------</div>
+            <button id="regenPinBtn" class="btn tiny ghost">↻ Nouveau code</button>
+          </div>
+        </div>
+        <label class="settings-label" for="mobilePortInput">Port</label>
+        <input id="mobilePortInput" type="number" min="1024" max="65535" step="1" class="settings-text-input" />
+        <p id="mobileError" class="settings-note mobile-error"></p>
+      </div>
+    </div>
+
+    <div class="settings-section-title">Sauvegarde</div>
+    <div class="settings-block">
+      <p class="settings-note">Ton historique de visionnage, tes notes et ton carnet vivent dans un seul fichier. Exporte-le régulièrement.</p>
+      <div class="detail-buttons">
+        <button id="exportLibraryBtn" class="btn ghost small"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg> Exporter</button>
+        <button id="importLibraryBtn" class="btn ghost small"><svg class="ico" aria-hidden="true"><use href="#i-upload"></use></svg> Importer</button>
+      </div>
+      <p id="backupStatus" class="settings-note"></p>
+    </div>
+
+    <div class="settings-section-title">Apparence</div>
+    <div class="settings-block">
+      <label class="settings-label">Taille des affiches</label>
+      <div class="segmented" id="cardSizeSegmented">
+        <button class="seg-btn" data-value="compact">Compact</button>
+        <button class="seg-btn" data-value="normal">Normal</button>
+        <button class="seg-btn" data-value="large">Grand</button>
+      </div>
+
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="animationsToggle">Animations</label>
+        <input id="animationsToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="cursorToggle">Curseur personnalisé</label>
+        <input id="cursorToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+
+      <div class="settings-toggle-row">
+        <label class="settings-label" for="soundToggle">Effets sonores</label>
+        <input id="soundToggle" type="checkbox" class="settings-checkbox" />
+      </div>
+
+      <label class="settings-label">Image de fond</label>
+      <div class="bg-preview-row">
+        <div id="bgPreview" class="bg-preview-thumb"><span class="thumb-plus">+</span></div>
+        <div class="bg-preview-actions">
+          <button id="chooseBgBtn" class="btn ghost small"><svg class="ico" aria-hidden="true"><use href="#i-image"></use></svg> Choisir</button>
+          <button id="clearBgBtn" class="btn ghost small"><svg class="ico" aria-hidden="true"><use href="#i-trash"></use></svg> Retirer</button>
+        </div>
+      </div>
+
+      <div id="bgControls">
+        <label class="settings-label" for="bgBlurRange">Flou <span class="settings-value" id="bgBlurValue">0 px</span></label>
+        <input id="bgBlurRange" class="settings-slider" type="range" min="0" max="40" step="1" />
+        <label class="settings-label" for="bgDimRange">Assombrissement <span class="settings-value" id="bgDimValue">0 %</span></label>
+        <input id="bgDimRange" class="settings-slider" type="range" min="0" max="90" step="1" />
+      </div>
+    </div>
+
+    <button id="resetSettingsBtn" class="btn tiny danger full-width">Réinitialiser les paramètres</button>
+  </aside>
+
+  <!-- Notebook panel -->
+  <div id="notebookOverlay" class="overlay hidden"></div>
+  <aside id="notebookPanel" class="stats-panel hidden">
+    <button id="closeNotebook" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <h1 class="stats-title-main">Mon carnet</h1>
+    <p class="stats-sub" id="notebookSummary">0 / 0 regardés</p>
+
+    <div id="profileBar" class="profile-bar"></div>
+
+    <button id="addNotebookEntryBtn" class="btn primary small notebook-add-btn">+ Ajouter un anime</button>
+
+    <div id="notebookList" class="notebook-list"></div>
+    <p id="notebookEmpty" class="folder-empty hidden">Ton carnet est vide. Clique sur "+ Ajouter un anime" pour commencer.</p>
+  </aside>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

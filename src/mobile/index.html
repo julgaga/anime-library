@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://s4.anilist.co; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+<meta name="theme-color" content="#04060e" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>Shelf — Mon carnet</title>
+<link rel="stylesheet" href="mobile.css" />
+</head>
+<body>
+
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.4 4.8 4.8L19 7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.4v8.2"/><path d="M7.4 6.6a7.6 7.6 0 1 0 9.2 0"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.6 6.1.8-4.5 4.2 1.2 6L12 17.3l-5.4 2.9 1.2-6-4.5-4.2 6.1-.8z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.6" y="5" width="16.8" height="14" rx="2.2"/><circle cx="8.6" cy="10" r="1.5"/><path d="m4.4 17.4 4.6-4.6 3.4 3.4 3-3 4.2 4.2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.4"/><path d="m15.8 15.8 4.4 4.4"/></symbol>
+  </svg>
+
+  <div class="holo-backdrop" aria-hidden="true">
+    <div class="holo-aura"></div>
+    <div class="holo-scan"></div>
+  </div>
+
+  <!-- PIN gate -->
+  <section id="authView" class="auth-view">
+    <div class="auth-mark"></div>
+    <div class="auth-brand">SHELF</div>
+    <p class="auth-hint">Saisis le code affiché dans les paramètres de Shelf sur ton PC.</p>
+    <input id="pinInput" class="pin-input" type="text" inputmode="numeric" pattern="[0-9]*"
+           maxlength="6" placeholder="000000" autocomplete="off" />
+    <button id="pinSubmit" class="btn primary wide">Connecter</button>
+    <p id="authError" class="auth-error"></p>
+  </section>
+
+  <!-- Main app -->
+  <section id="appView" class="app-view hidden">
+    <header class="m-topbar">
+      <span class="m-brand-mark"></span>
+      <span class="m-brand">MON CARNET</span>
+      <button id="logoutBtn" class="icon-btn" title="Se déconnecter"><svg class="ico" aria-hidden="true"><use href="#i-power"></use></svg></button>
+    </header>
+
+    <div id="profileBar" class="m-profile-bar"></div>
+
+    <div class="m-search">
+      <input id="searchInput" class="m-input" type="search"
+             placeholder="Chercher un anime à ajouter…" autocomplete="off" />
+      <button id="searchBtn" class="btn primary"><svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg> Chercher</button>
+    </div>
+
+    <div id="searchPanel" class="search-panel hidden">
+      <div class="search-panel-head">
+        <span id="searchPanelTitle">Résultats</span>
+        <button id="closeSearch" class="icon-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+      </div>
+      <div id="searchResults" class="search-results"></div>
+      <button id="manualAddBtn" class="btn ghost wide"><svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg> Ajouter sans fiche</button>
+    </div>
+
+    <nav class="m-tabs">
+      <button class="m-tab active" data-tab="all">Tout</button>
+      <button class="m-tab" data-tab="todo">À voir</button>
+      <button class="m-tab" data-tab="done">Vus</button>
+    </nav>
+
+    <div id="summary" class="m-summary">—</div>
+    <div id="entryList" class="entry-list"></div>
+    <p id="listEmpty" class="m-empty hidden">Rien ici pour l'instant.</p>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="mobile.js"></script>
+</body>
+</html>

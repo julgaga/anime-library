@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.tmp_cover/
+*.part
+.claude/settings.local.json
+src/__preview*
