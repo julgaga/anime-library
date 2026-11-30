@@ -2786,11 +2786,13 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   franimeBrowserWin = win;
 
   let captured = false;
+  const triedUrls = new Set();
   const fraSession = getFranimeSession();
 
   fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
-    if (!captured && details.resourceType !== 'mainFrame' && looksLikeVideoUrl(details.url)) {
+    if (!captured && details.resourceType !== 'mainFrame' && looksLikeVideoUrl(details.url) && !triedUrls.has(details.url)) {
       captured = true;
+      triedUrls.add(details.url);
       const videoUrl = details.url;
       sendFranimeEvent({ phase: 'downloading', key: filename, filename, received: 0, total: 0 });
 
@@ -2798,18 +2800,17 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       const showDir = safeName(animeTitle);
       const target = path.join(folder, showDir, filename + ext);
 
-      try { win.close(); } catch {}
-      franimeBrowserWin = null;
-
       franimeDownloadFile(videoUrl, target, filename)
         .then(async () => {
           sendFranimeEvent({ phase: 'done', key: filename, filename });
+          try { win.close(); } catch {}
+          franimeBrowserWin = null;
           const d = await rescanAll(loadData());
           sendFranimeEvent({ phase: 'idle', completed: 1, data: d });
         })
         .catch((e) => {
-          sendFranimeEvent({ phase: 'error', key: filename, error: e.message });
-          sendFranimeEvent({ phase: 'idle', completed: 0 });
+          captured = false;
+          sendFranimeEvent({ phase: 'retry', key: filename, error: e.message });
         });
     }
     cb({});

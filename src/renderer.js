@@ -3930,7 +3930,7 @@ function renderFranimeDownloads() {
 
     if (dl.phase === 'browser') {
       iconName = 'external';
-      meta = 'Lance l\'épisode dans la fenêtre ouverte…';
+      meta = dl.retries ? `Lien mort — relance la vidéo (essai ${dl.retries + 1})…` : 'Lance l\'épisode dans la fenêtre ouverte…';
       cls = 'active';
     } else if (dl.phase === 'downloading') {
       iconName = 'download';
@@ -4024,6 +4024,10 @@ window.api.onFranimeEvent((event) => {
     if (d.current === event.key) d.current = null;
     const dl = findOrCreateDl(event.key, event.filename);
     dl.phase = 'done';
+  } else if (event.phase === 'retry') {
+    const dl = findOrCreateDl(event.key, event.filename);
+    dl.phase = 'browser'; dl.error = '';
+    dl.retries = (dl.retries || 0) + 1;
   } else if (event.phase === 'error') {
     if (event.error) d.errors.set(event.key || '', event.error);
     if (d.current === event.key) d.current = null;
