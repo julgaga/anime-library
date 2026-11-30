@@ -3673,7 +3673,6 @@ function closeFranime() {
 document.getElementById('franimeBtn').addEventListener('click', openFranime);
 document.getElementById('closeFranime').addEventListener('click', () => { sfx.close(); closeFranime(); });
 document.getElementById('franimeOverlay').addEventListener('click', () => { sfx.close(); closeFranime(); });
-document.getElementById('franimeCancel').addEventListener('click', () => window.api.franimeCancelDownloads());
 
 let franimeSearchTicket = 0;
 async function loadFranimeSearch(query) {
