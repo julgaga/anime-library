@@ -2769,8 +2769,17 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   const epNum = epIdx + 1;
   const filename = safeName(`${animeTitle} - ${saisonTitle || 'S01'} - EP${String(epNum).padStart(2, '0')} [${lang.toUpperCase()}]`);
 
-  const showDir = safeName(animeTitle);
-  const destDir = path.join(folder, showDir);
+  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const normTitle = norm(animeTitle);
+  let destDir = null;
+  for (const show of Object.values(data.shows || {})) {
+    if (norm(show.title) === normTitle && show.path && show.path.startsWith(folder)) {
+      const showPath = show.kind === 'show' ? show.path : path.dirname(show.path);
+      if (fs.existsSync(showPath)) { destDir = showPath; break; }
+    }
+  }
+  if (!destDir) destDir = path.join(folder, safeName(animeTitle));
+
   const exts = ['.mp4', '.webm'];
   const alreadyExists = exts.some((ext) => fs.existsSync(path.join(destDir, filename + ext)));
   if (alreadyExists) return { ok: false, error: 'Cet épisode est déjà téléchargé.' };
@@ -2803,8 +2812,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       sendFranimeEvent({ phase: 'downloading', key: filename, filename, received: 0, total: 0 });
 
       const ext = /\.webm/i.test(videoUrl) ? '.webm' : '.mp4';
-      const showDir = safeName(animeTitle);
-      const target = path.join(folder, showDir, filename + ext);
+      const target = path.join(destDir, filename + ext);
 
       franimeDownloadFile(videoUrl, target, filename)
         .then(async () => {
