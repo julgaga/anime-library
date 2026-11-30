@@ -107,4 +107,13 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('window-focused', listener);
     return () => ipcRenderer.removeListener('window-focused', listener);
   },
+  franimeSearch: (query) => ipcRenderer.invoke('franime-search', query),
+  franimeAnime: (id) => ipcRenderer.invoke('franime-anime', id),
+  franimeStartDownload: (params) => ipcRenderer.invoke('franime-start-download', params),
+  franimeCancelDownloads: () => ipcRenderer.invoke('franime-cancel-downloads'),
+  onFranimeEvent: (callback) => {
+    const listener = (event, payload) => callback(payload);
+    ipcRenderer.on('franime-event', listener);
+    return () => ipcRenderer.removeListener('franime-event', listener);
+  },
 });

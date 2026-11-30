@@ -3559,7 +3559,7 @@ document.addEventListener('keydown', (e) => {
     if (!paletteOverlay.classList.contains('hidden')) { closePalette(); return; }
     if (!playerView.classList.contains('hidden')) { closePlayer(); return; }
     if (!metaModal.classList.contains('hidden')) { closeMetaModal(); return; }
-    closeDetail(); closeStats(); closeSettings(); closeNotebook(); closeCloud();
+    closeDetail(); closeStats(); closeSettings(); closeNotebook(); closeCloud(); closeFranime();
     return;
   }
   // Player shortcuts, only while it is on screen and no field has focus.
@@ -3648,3 +3648,332 @@ async function autoRefreshLibrary() {
 }
 window.api.onWindowFocused(autoRefreshLibrary);
 setInterval(autoRefreshLibrary, 15000);
+
+// ---------- FRAnime : catalogue franime.fr ----------
+
+let franimeAnimeCache = null;
+let franimeOpenSaisons = new Set();
+let franimeOpenPicker = null; // { epKey, lang }
+const franimeDownloads = { current: null, currentName: '', received: 0, total: 0, done: new Set(), errors: new Map() };
+
+function openFranime() {
+  document.getElementById('franimeOverlay').classList.remove('hidden');
+  document.getElementById('franimePanel').classList.remove('hidden');
+  sfx.open();
+  if (!document.getElementById('franimeResults').innerHTML) loadFranimeSearch('');
+}
+
+function closeFranime() {
+  document.getElementById('franimeOverlay').classList.add('hidden');
+  document.getElementById('franimePanel').classList.add('hidden');
+  franimeOpenPicker = null;
+}
+
+document.getElementById('franimeBtn').addEventListener('click', openFranime);
+document.getElementById('closeFranime').addEventListener('click', () => { sfx.close(); closeFranime(); });
+document.getElementById('franimeOverlay').addEventListener('click', () => { sfx.close(); closeFranime(); });
+document.getElementById('franimeCancel').addEventListener('click', () => window.api.franimeCancelDownloads());
+
+let franimeSearchTicket = 0;
+async function loadFranimeSearch(query) {
+  const ticket = ++franimeSearchTicket;
+  const container = document.getElementById('franimeResults');
+  const detail = document.getElementById('franimeDetail');
+  detail.classList.add('hidden');
+  container.classList.remove('hidden');
+  container.innerHTML = '<div class="fra-loading">Chargement…</div>';
+
+  const result = await window.api.franimeSearch(query);
+  if (ticket !== franimeSearchTicket) return;
+
+  if (!result.ok) {
+    container.innerHTML = `<div class="fra-empty">${escapeHtml(result.error)}</div>`;
+    return;
+  }
+  if (result.results.length === 0) {
+    container.innerHTML = '<div class="fra-empty">Aucun résultat.</div>';
+    return;
+  }
+
+  container.innerHTML = result.results.map((a) => {
+    const poster = a.affiche
+      ? `<img class="fra-card-poster" src="${escapeHtml(a.affiche)}" alt="" loading="lazy" />`
+      : '<div class="fra-card-poster"></div>';
+    const eps = (a.saisons || []).reduce((n, s) => n + (s.episodes?.length || 0), 0);
+    return `
+      <div class="fra-card" data-fraid="${a.id}">
+        ${poster}
+        <div class="fra-card-info">
+          <div class="fra-card-title">${escapeHtml(a.title || a.titleO)}</div>
+          <div class="fra-card-sub">${eps} ep · ${escapeHtml(a.format || '?')}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+document.getElementById('franimeSearchBtn').addEventListener('click', () => {
+  loadFranimeSearch(document.getElementById('franimeSearch').value.trim());
+});
+document.getElementById('franimeSearch').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') loadFranimeSearch(e.target.value.trim());
+});
+
+document.getElementById('franimeResults').addEventListener('click', (e) => {
+  const card = e.target.closest('.fra-card');
+  if (card) {
+    sfx.click();
+    showFranimeAnime(parseInt(card.dataset.fraid, 10));
+  }
+});
+
+async function showFranimeAnime(id) {
+  const container = document.getElementById('franimeResults');
+  const detail = document.getElementById('franimeDetail');
+  container.classList.add('hidden');
+  detail.classList.remove('hidden');
+  detail.innerHTML = '<div class="fra-loading">Chargement…</div>';
+
+  const result = await window.api.franimeAnime(id);
+  if (!result.ok) {
+    detail.innerHTML = `<div class="fra-empty">${escapeHtml(result.error)}</div>`;
+    return;
+  }
+
+  franimeAnimeCache = result.anime;
+  franimeOpenSaisons = new Set(result.anime.saisons.length <= 2 ? result.anime.saisons.map((s) => s.index) : [0]);
+  renderFranimeDetail();
+}
+
+function renderFranimeDetail() {
+  const a = franimeAnimeCache;
+  if (!a) return;
+  const detail = document.getElementById('franimeDetail');
+  const keepScroll = document.getElementById('franimePanel').scrollTop;
+
+  const poster = a.affiche
+    ? `<img class="fra-hero-poster" src="${escapeHtml(a.affiche)}" alt="" />`
+    : '';
+
+  const meta = [];
+  if (a.format) meta.push(a.format);
+  if (a.status) meta.push(a.status);
+  if (a.note) meta.push(`${a.note}/100`);
+
+  const saisons = (a.saisons || []).map((s) => {
+    const open = franimeOpenSaisons.has(s.index);
+    const eps = open ? (s.episodes || []).map((ep) => renderFranimeEp(a.id, s, ep)).join('') : '';
+    return `
+      <div class="fra-saison">
+        <div class="fra-saison-head" data-frasaison="${s.index}">
+          <span class="fra-saison-title">${escapeHtml(s.title || `Saison ${s.index + 1}`)}</span>
+          <span class="fra-saison-count">${(s.episodes || []).length} épisode(s)</span>
+        </div>
+        ${open ? `<div class="fra-eps">${eps}</div>` : ''}
+      </div>`;
+  }).join('');
+
+  detail.innerHTML = `
+    <button class="fra-back" id="franimeBack">${icon('arrow-left')} Résultats</button>
+    <div class="fra-hero">
+      ${poster}
+      <div class="fra-hero-info">
+        <div class="fra-hero-title">${escapeHtml(a.title || a.titleO)}</div>
+        ${a.titleO && a.titleO !== a.title ? `<div class="fra-hero-orig">${escapeHtml(a.titleO)}</div>` : ''}
+        <div class="fra-hero-desc">${escapeHtml(a.description || '')}</div>
+        <div class="fra-hero-meta">${meta.map((m) => `<span class="fra-hero-tag">${escapeHtml(m)}</span>`).join('')}</div>
+      </div>
+    </div>
+    ${saisons}`;
+
+  document.getElementById('franimeBack').addEventListener('click', () => {
+    sfx.close();
+    detail.classList.add('hidden');
+    document.getElementById('franimeResults').classList.remove('hidden');
+  });
+
+  document.getElementById('franimePanel').scrollTop = keepScroll;
+}
+
+function franimeEpKey(animeId, saisonIdx, epIdx, lang) {
+  return `${animeId}:${saisonIdx}:${epIdx}:${lang}`;
+}
+
+function renderFranimeEp(animeId, saison, ep) {
+  const voAvail = ep.vo && ep.vo.length > 0;
+  const vfAvail = ep.vf && ep.vf.length > 0;
+  const voKey = franimeEpKey(animeId, saison.index, ep.index, 'vo');
+  const vfKey = franimeEpKey(animeId, saison.index, ep.index, 'vf');
+
+  const voStatus = franimeDownloads.done.has(voKey) ? 'ok'
+    : franimeDownloads.current === voKey ? 'busy' : '';
+  const vfStatus = franimeDownloads.done.has(vfKey) ? 'ok'
+    : franimeDownloads.current === vfKey ? 'busy' : '';
+
+  const voError = franimeDownloads.errors.get(voKey);
+  const vfError = franimeDownloads.errors.get(vfKey);
+
+  let voBtn = '', vfBtn = '';
+  if (voStatus === 'ok') {
+    voBtn = `<span class="fra-status ok">${icon('check')} VO</span>`;
+  } else if (voStatus === 'busy') {
+    voBtn = '<span class="fra-status busy">VO…</span>';
+  } else if (voAvail) {
+    voBtn = `<button class="fra-lang-btn vo" data-fraep="${ep.index}" data-frasaison="${saison.index}" data-fralang="vo">VO</button>`;
+  }
+
+  if (vfStatus === 'ok') {
+    vfBtn = `<span class="fra-status ok">${icon('check')} VF</span>`;
+  } else if (vfStatus === 'busy') {
+    vfBtn = '<span class="fra-status busy">VF…</span>';
+  } else if (vfAvail) {
+    vfBtn = `<button class="fra-lang-btn vf" data-fraep="${ep.index}" data-frasaison="${saison.index}" data-fralang="vf">VF</button>`;
+  }
+
+  const errorLine = voError || vfError
+    ? `<div class="cloud-ep-error">${escapeHtml(voError || vfError)}</div>` : '';
+
+  return `
+    <div class="fra-ep">
+      <span class="fra-ep-num">EP${String(ep.index + 1).padStart(2, '0')}</span>
+      <span class="fra-ep-title" title="${escapeHtml(ep.title || '')}">${escapeHtml(ep.title || `Épisode ${ep.index + 1}`)}</span>
+      <div class="fra-ep-action">
+        <div class="fra-ep-langs">${voBtn}${vfBtn}</div>
+      </div>
+    </div>${errorLine ? `<div style="padding:0 12px 4px 44px">${errorLine}</div>` : ''}`;
+}
+
+document.getElementById('franimeDetail').addEventListener('click', async (e) => {
+  const saisonHead = e.target.closest('[data-frasaison]:not([data-fraep])');
+  if (saisonHead) {
+    const idx = parseInt(saisonHead.dataset.frasaison, 10);
+    if (franimeOpenSaisons.has(idx)) franimeOpenSaisons.delete(idx);
+    else franimeOpenSaisons.add(idx);
+    renderFranimeDetail();
+    return;
+  }
+
+  const langBtn = e.target.closest('.fra-lang-btn');
+  if (langBtn && franimeAnimeCache) {
+    const a = franimeAnimeCache;
+    const saisonIdx = parseInt(langBtn.dataset.frasaison, 10);
+    const epIdx = parseInt(langBtn.dataset.fraep, 10);
+    const lang = langBtn.dataset.fralang;
+    const saison = a.saisons[saisonIdx];
+    const ep = saison?.episodes[epIdx];
+    if (!ep) return;
+
+    const lecteurs = lang === 'vf' ? ep.vf : ep.vo;
+    if (lecteurs.length === 0) return;
+
+    if (lecteurs.length === 1) {
+      startFranimeDownload(a, saison, ep, lang, 0);
+    } else {
+      showFranimeLecteurPicker(langBtn, a, saison, ep, lang, lecteurs);
+    }
+  }
+});
+
+function showFranimeLecteurPicker(anchor, anime, saison, ep, lang, lecteurs) {
+  document.querySelectorAll('.fra-lecteur-picker').forEach((el) => el.remove());
+
+  const picker = document.createElement('div');
+  picker.className = 'fra-lecteur-picker';
+  picker.innerHTML = lecteurs.map((name, i) =>
+    `<button class="fra-lecteur-item" data-idx="${i}">${escapeHtml(name)}</button>`
+  ).join('');
+
+  picker.addEventListener('click', (e) => {
+    const item = e.target.closest('.fra-lecteur-item');
+    if (item) {
+      picker.remove();
+      startFranimeDownload(anime, saison, ep, lang, parseInt(item.dataset.idx, 10));
+    }
+  });
+
+  anchor.closest('.fra-ep-action').appendChild(picker);
+  const dismiss = (ev) => {
+    if (!picker.contains(ev.target) && ev.target !== anchor) {
+      picker.remove();
+      document.removeEventListener('click', dismiss, true);
+    }
+  };
+  setTimeout(() => document.addEventListener('click', dismiss, true), 0);
+}
+
+async function startFranimeDownload(anime, saison, ep, lang, lecteurIdx) {
+  sfx.click();
+  const key = `fra:${anime.id}:${saison.index}:${ep.index}:${lang}:${lecteurIdx}`;
+  franimeDownloads.errors.delete(franimeEpKey(anime.id, saison.index, ep.index, lang));
+  renderFranimeDetail();
+
+  await window.api.franimeStartDownload({
+    animeId: anime.id,
+    saisonIdx: saison.index,
+    epIdx: ep.index,
+    lang,
+    lecteurIdx,
+    animeTitle: anime.title || anime.titleO,
+    saisonTitle: saison.title || `S${String(saison.index + 1).padStart(2, '0')}`,
+  });
+}
+
+function updateFranimeNow() {
+  const box = document.getElementById('franimeNow');
+  const { current, currentName, received, total } = franimeDownloads;
+  box.classList.toggle('hidden', !current);
+  if (!current) return;
+  const pct = total ? Math.min(100, Math.round((received / total) * 100)) : 0;
+  document.getElementById('franimeNowName').textContent = currentName || 'Téléchargement…';
+  document.getElementById('franimeNowFill').style.width = `${pct}%`;
+  document.getElementById('franimeNowMeta').textContent = total
+    ? `${formatBytes(received)} sur ${formatBytes(total)}`
+    : (current ? 'Résolution du lien…' : '');
+}
+
+function updateFranimeButton() {
+  const busy = !!franimeDownloads.current;
+  const { received, total } = franimeDownloads;
+  const pct = total ? Math.min(100, Math.round((received / total) * 100)) : 0;
+  document.getElementById('franimeBtnLabel').textContent = busy ? `FRAnime · ${pct} %` : 'FRAnime';
+  document.getElementById('franimeBtn').classList.toggle('busy', busy);
+}
+
+window.api.onFranimeEvent((event) => {
+  const d = franimeDownloads;
+
+  if (event.phase === 'progress') {
+    d.received = event.received;
+    d.total = event.total || d.total;
+    updateFranimeNow();
+    updateFranimeButton();
+    return;
+  }
+
+  if (event.phase === 'queued') {
+    // nothing visual yet
+  } else if (event.phase === 'resolving' || event.phase === 'extracting' || event.phase === 'downloading') {
+    d.current = event.key;
+    d.currentName = event.filename || '';
+    if (event.phase === 'downloading') { d.received = 0; d.total = 0; }
+  } else if (event.phase === 'done') {
+    if (event.key) {
+      const parts = event.key.split(':');
+      if (parts.length >= 5) d.done.add(`${parts[1]}:${parts[2]}:${parts[3]}:${parts[4]}`);
+    }
+    if (d.current === event.key) d.current = null;
+  } else if (event.phase === 'error') {
+    if (event.key) {
+      const parts = event.key.split(':');
+      if (parts.length >= 5) d.errors.set(`${parts[1]}:${parts[2]}:${parts[3]}:${parts[4]}`, event.error);
+    }
+    if (d.current === event.key) d.current = null;
+  } else if (event.phase === 'idle') {
+    d.current = null;
+    if (event.data) { library = event.data; render(); }
+    if (event.completed) sfx.add();
+  }
+
+  renderFranimeDetail();
+  updateFranimeNow();
+  updateFranimeButton();
+});

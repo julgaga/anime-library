@@ -3622,3 +3622,124 @@ body.no-anim, body.no-anim * {
 #userAppInstallBtn { margin: 4px 0 10px; }
 .cloud-privacy { margin-top: 18px; }
 
+/* ---- FRAnime panel ---- */
+.fra-search-bar {
+  display: flex; gap: 8px; margin-bottom: 16px;
+}
+.fra-search-bar .settings-text-input { flex: 1; }
+
+.fra-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+  padding-bottom: 24px;
+}
+
+.fra-card {
+  cursor: pointer;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-card);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.fra-card:hover { transform: translateY(-3px); box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
+
+.fra-card-poster {
+  width: 100%; aspect-ratio: 2/3;
+  object-fit: cover; display: block;
+  background: var(--bg-panel);
+}
+
+.fra-card-info { padding: 6px 8px 8px; }
+.fra-card-title {
+  font-size: 12px; font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fra-card-sub { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+
+/* Detail view inside the panel */
+.fra-detail { padding-bottom: 30px; }
+
+.fra-back {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-muted); cursor: pointer;
+  background: none; border: none; padding: 4px 0; margin-bottom: 10px;
+}
+.fra-back:hover { color: var(--text-primary); }
+
+.fra-hero { display: flex; gap: 16px; margin-bottom: 16px; }
+.fra-hero-poster { width: 120px; border-radius: 8px; flex-shrink: 0; }
+.fra-hero-info { flex: 1; min-width: 0; }
+.fra-hero-title { font-size: 18px; font-weight: 700; line-height: 1.25; margin-bottom: 4px; }
+.fra-hero-orig { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+.fra-hero-desc {
+  font-size: 12px; line-height: 1.55; color: var(--text-secondary);
+  display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fra-hero-meta { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.fra-hero-tag {
+  font-size: 10.5px; padding: 2px 8px; border-radius: 999px;
+  background: rgba(255,255,255,0.08); color: var(--text-muted);
+}
+
+.fra-saison {
+  border: 1px solid var(--line); border-radius: 8px;
+  margin-bottom: 10px; overflow: hidden;
+}
+.fra-saison-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; cursor: pointer;
+  background: rgba(255,255,255,0.03);
+}
+.fra-saison-head:hover { background: rgba(255,255,255,0.06); }
+.fra-saison-title { font-size: 14px; font-weight: 600; }
+.fra-saison-count { font-size: 11px; color: var(--text-muted); }
+
+.fra-eps { display: flex; flex-direction: column; }
+.fra-ep {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 12px; border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.fra-ep-num { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); min-width: 32px; }
+.fra-ep-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fra-ep-langs { display: flex; gap: 4px; flex-shrink: 0; }
+
+.fra-lang-btn {
+  font-size: 10px; padding: 2px 7px; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: var(--text-secondary);
+  transition: background 0.15s;
+}
+.fra-lang-btn:hover { background: rgba(255,255,255,0.1); }
+.fra-lang-btn.vf { border-color: #5b8def; color: #5b8def; }
+.fra-lang-btn.vo { border-color: #e06c75; color: #e06c75; }
+
+/* Lecteur picker dropdown */
+.fra-lecteur-picker {
+  position: absolute; right: 0; top: 100%;
+  background: var(--bg-deeper); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 0; min-width: 160px; z-index: 20;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+.fra-lecteur-item {
+  display: block; width: 100%; text-align: left;
+  padding: 7px 14px; font-size: 12px;
+  background: none; border: none; color: var(--text-secondary); cursor: pointer;
+}
+.fra-lecteur-item:hover { background: rgba(255,255,255,0.08); color: var(--text-primary); }
+
+.fra-ep-action { position: relative; flex-shrink: 0; }
+
+.fra-status {
+  font-size: 10.5px; padding: 2px 8px; border-radius: 999px;
+  background: rgba(255,255,255,0.06); color: var(--text-muted);
+}
+.fra-status.ok { color: #45d6a4; background: rgba(23,195,162,0.12); }
+.fra-status.busy { color: #fff; background: var(--grad-e); }
+
+.fra-loading { text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 13px; }
+.fra-empty { text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 13px; }
+

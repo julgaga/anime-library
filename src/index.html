@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; media-src 'self' file: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' file: data:;" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; media-src 'self' file: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' file: data: https://media.kitsu.app https://s4.anilist.co;" />
 <title>Shelf — bibliothèque d'anime</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Orbitron:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -128,6 +128,7 @@
           <button id="sessionBtn" class="btn ghost small" title="Composer une seance selon le temps disponible"><svg class="ico" aria-hidden="true"><use href="#i-play"></use></svg> Dose du jour</button>
           <button id="organiseBtn" class="btn ghost small" title="Ranger les fichiers isoles"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg> Ranger</button>
           <button id="cloudBtn" class="btn ghost small" title="Animés stockés sur ton serveur Discord"><svg class="ico" aria-hidden="true"><use href="#i-cloud"></use></svg> <span id="cloudBtnLabel">Discord</span></button>
+          <button id="franimeBtn" class="btn ghost small" title="Télécharger depuis FRAnime"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg> <span id="franimeBtnLabel">FRAnime</span></button>
           <button id="randomBtn" class="btn ghost small" title="Lancer un épisode non vu au hasard"><svg class="ico" aria-hidden="true"><use href="#i-dice"></use></svg> Surprends-moi</button>
         </div>
       </div>
@@ -369,6 +370,30 @@
       <button id="cloudRefresh" class="btn tiny ghost"><svg class="ico" aria-hidden="true"><use href="#i-refresh"></use></svg> Actualiser</button>
     </div>
     <div id="cloudList" class="cloud-list"></div>
+  </aside>
+
+  <!-- Catalogue FRAnime -->
+  <div id="franimeOverlay" class="overlay hidden"></div>
+  <aside id="franimePanel" class="stats-panel hidden">
+    <button id="closeFranime" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <h1 class="stats-title-main">FRAnime</h1>
+    <p class="stats-sub">Cherche un anime sur franime.fr et télécharge-le sur cette machine.</p>
+
+    <div id="franimeNow" class="cloud-now hidden">
+      <div class="cloud-now-head">
+        <span class="cloud-now-name" id="franimeNowName"></span>
+        <button id="franimeCancel" class="btn tiny ghost">Annuler</button>
+      </div>
+      <div class="cloud-now-track"><div class="cloud-now-fill" id="franimeNowFill"></div></div>
+      <div class="cloud-now-meta" id="franimeNowMeta"></div>
+    </div>
+
+    <div class="fra-search-bar">
+      <input id="franimeSearch" type="text" class="settings-text-input" placeholder="Chercher un anime…" autocomplete="off" />
+      <button id="franimeSearchBtn" class="btn small primary"><svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg></button>
+    </div>
+    <div id="franimeResults" class="fra-results"></div>
+    <div id="franimeDetail" class="fra-detail hidden"></div>
   </aside>
 
   <!-- Profile / stats panel -->
