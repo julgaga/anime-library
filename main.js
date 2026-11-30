@@ -2769,6 +2769,12 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   const epNum = epIdx + 1;
   const filename = safeName(`${animeTitle} - ${saisonTitle || 'S01'} - EP${String(epNum).padStart(2, '0')} [${lang.toUpperCase()}]`);
 
+  const showDir = safeName(animeTitle);
+  const destDir = path.join(folder, showDir);
+  const exts = ['.mp4', '.webm'];
+  const alreadyExists = exts.some((ext) => fs.existsSync(path.join(destDir, filename + ext)));
+  if (alreadyExists) return { ok: false, error: 'Cet épisode est déjà téléchargé.' };
+
   if (franimeBrowserWin && !franimeBrowserWin.isDestroyed()) {
     franimeBrowserWin.focus();
     return { ok: false, error: 'Ferme d\'abord la fenêtre FRAnime ouverte.' };

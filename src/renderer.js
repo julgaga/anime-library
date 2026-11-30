@@ -3905,7 +3905,7 @@ async function startFranimeDownload(anime, saison, ep, lang, lecteurIdx) {
   franimeDownloads.errors.delete(franimeEpKey(anime.id, saison.index, ep.index, lang));
   renderFranimeDetail();
 
-  await window.api.franimeStartDownload({
+  const res = await window.api.franimeStartDownload({
     animeId: anime.id,
     saisonIdx: saison.index,
     epIdx: ep.index,
@@ -3914,6 +3914,11 @@ async function startFranimeDownload(anime, saison, ep, lang, lecteurIdx) {
     animeTitle: anime.title || anime.titleO,
     saisonTitle: saison.title || `S${String(saison.index + 1).padStart(2, '0')}`,
   });
+  if (res && !res.ok && res.error) {
+    const key = franimeEpKey(anime.id, saison.index, ep.index, lang);
+    franimeDownloads.errors.set(key, res.error);
+    renderFranimeDetail();
+  }
 }
 
 function renderFranimeDownloads() {
