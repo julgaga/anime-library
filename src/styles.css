@@ -3743,3 +3743,32 @@ body.no-anim, body.no-anim * {
 .fra-loading { text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 13px; }
 .fra-empty { text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 13px; }
 
+/* Download queue */
+.fra-downloads { margin-bottom: 16px; }
+.fra-dl {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-radius: 8px;
+  background: rgba(255,255,255,0.03); margin-bottom: 6px;
+}
+.fra-dl-icon { flex-shrink: 0; }
+.fra-dl-icon .ico { width: 16px; height: 16px; }
+.fra-dl-info { flex: 1; min-width: 0; }
+.fra-dl-name {
+  font-size: 12px; font-weight: 500;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fra-dl-meta { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+.fra-dl-track {
+  height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08);
+  margin-top: 4px; overflow: hidden;
+}
+.fra-dl-fill { height: 100%; border-radius: 2px; background: var(--grad-e); transition: width 0.3s; }
+.fra-dl.done { opacity: 0.6; }
+.fra-dl.done .fra-dl-name { text-decoration: line-through; }
+.fra-dl.error .fra-dl-meta { color: #f4854c; }
+.fra-dl-dismiss {
+  background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 2px;
+  opacity: 0.5; transition: opacity 0.15s;
+}
+.fra-dl-dismiss:hover { opacity: 1; }
+

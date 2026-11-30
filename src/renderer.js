@@ -3653,8 +3653,9 @@ setInterval(autoRefreshLibrary, 15000);
 
 let franimeAnimeCache = null;
 let franimeOpenSaisons = new Set();
-let franimeOpenPicker = null; // { epKey, lang }
+let franimeOpenPicker = null;
 const franimeDownloads = { current: null, currentName: '', received: 0, total: 0, done: new Set(), errors: new Map() };
+const franimeHistory = []; // { key, filename, phase, received, total, error }
 
 function openFranime() {
   document.getElementById('franimeOverlay').classList.remove('hidden');
@@ -3916,25 +3917,83 @@ async function startFranimeDownload(anime, saison, ep, lang, lecteurIdx) {
   });
 }
 
-function updateFranimeNow() {
-  const box = document.getElementById('franimeNow');
-  const { current, currentName, received, total } = franimeDownloads;
-  box.classList.toggle('hidden', !current);
-  if (!current) return;
-  const pct = total ? Math.min(100, Math.round((received / total) * 100)) : 0;
-  document.getElementById('franimeNowName').textContent = currentName || 'Téléchargement…';
-  document.getElementById('franimeNowFill').style.width = `${pct}%`;
-  document.getElementById('franimeNowMeta').textContent = total
-    ? `${formatBytes(received)} sur ${formatBytes(total)}`
-    : (received === 0 && !total ? 'Lance l\'épisode dans la fenêtre FRAnime — le téléchargement démarrera tout seul' : '');
+function renderFranimeDownloads() {
+  const container = document.getElementById('franimeDownloads');
+  if (franimeHistory.length === 0) {
+    container.classList.add('hidden');
+    return;
+  }
+  container.classList.remove('hidden');
+
+  container.innerHTML = franimeHistory.map((dl, i) => {
+    const pct = dl.total ? Math.min(100, Math.round((dl.received / dl.total) * 100)) : 0;
+    let iconName, meta, cls = '';
+
+    if (dl.phase === 'browser') {
+      iconName = 'external';
+      meta = 'Lance l\'épisode dans la fenêtre ouverte…';
+      cls = 'active';
+    } else if (dl.phase === 'downloading') {
+      iconName = 'download';
+      meta = dl.total ? `${formatBytes(dl.received)} / ${formatBytes(dl.total)} — ${pct} %` : 'Démarrage…';
+      cls = 'active';
+    } else if (dl.phase === 'done') {
+      iconName = 'check';
+      meta = 'Téléchargé et rangé';
+      cls = 'done';
+    } else if (dl.phase === 'error') {
+      iconName = 'warning';
+      meta = dl.error || 'Échec';
+      cls = 'error';
+    }
+
+    const track = dl.phase === 'downloading'
+      ? `<div class="fra-dl-track"><div class="fra-dl-fill" style="width:${pct}%"></div></div>` : '';
+    const dismiss = dl.phase === 'done' || dl.phase === 'error'
+      ? `<button class="fra-dl-dismiss" data-fradismiss="${i}" title="Retirer">${icon('close')}</button>` : '';
+
+    return `<div class="fra-dl ${cls}">
+      <span class="fra-dl-icon">${icon(iconName)}</span>
+      <div class="fra-dl-info">
+        <div class="fra-dl-name">${escapeHtml(dl.filename)}</div>
+        <div class="fra-dl-meta">${escapeHtml(meta)}</div>
+        ${track}
+      </div>
+      ${dismiss}
+    </div>`;
+  }).join('');
 }
 
+document.getElementById('franimeDownloads').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-fradismiss]');
+  if (btn) {
+    franimeHistory.splice(parseInt(btn.dataset.fradismiss, 10), 1);
+    renderFranimeDownloads();
+  }
+});
+
 function updateFranimeButton() {
-  const busy = !!franimeDownloads.current;
-  const { received, total } = franimeDownloads;
-  const pct = total ? Math.min(100, Math.round((received / total) * 100)) : 0;
-  document.getElementById('franimeBtnLabel').textContent = busy ? `FRAnime · ${pct} %` : 'FRAnime';
-  document.getElementById('franimeBtn').classList.toggle('busy', busy);
+  const active = franimeHistory.find((dl) => dl.phase === 'downloading' || dl.phase === 'browser');
+  if (active && active.phase === 'downloading' && active.total) {
+    const pct = Math.min(100, Math.round((active.received / active.total) * 100));
+    document.getElementById('franimeBtnLabel').textContent = `FRAnime · ${pct} %`;
+    document.getElementById('franimeBtn').classList.toggle('busy', true);
+  } else if (active) {
+    document.getElementById('franimeBtnLabel').textContent = 'FRAnime · …';
+    document.getElementById('franimeBtn').classList.toggle('busy', true);
+  } else {
+    document.getElementById('franimeBtnLabel').textContent = 'FRAnime';
+    document.getElementById('franimeBtn').classList.toggle('busy', false);
+  }
+}
+
+function findOrCreateDl(key, filename) {
+  let dl = franimeHistory.find((h) => h.key === key);
+  if (!dl) {
+    dl = { key, filename: filename || key, phase: 'browser', received: 0, total: 0, error: '' };
+    franimeHistory.unshift(dl);
+  }
+  return dl;
 }
 
 window.api.onFranimeEvent((event) => {
@@ -3943,7 +4002,9 @@ window.api.onFranimeEvent((event) => {
   if (event.phase === 'progress') {
     d.received = event.received;
     d.total = event.total || d.total;
-    updateFranimeNow();
+    const dl = franimeHistory.find((h) => h.phase === 'downloading');
+    if (dl) { dl.received = d.received; dl.total = d.total; }
+    renderFranimeDownloads();
     updateFranimeButton();
     return;
   }
@@ -3951,23 +4012,31 @@ window.api.onFranimeEvent((event) => {
   if (event.phase === 'browser') {
     d.current = event.key;
     d.currentName = event.filename || '';
+    const dl = findOrCreateDl(event.key, event.filename);
+    dl.phase = 'browser';
   } else if (event.phase === 'downloading') {
     d.current = event.key;
     d.currentName = event.filename || '';
     d.received = 0; d.total = 0;
+    const dl = findOrCreateDl(event.key, event.filename);
+    dl.phase = 'downloading'; dl.received = 0; dl.total = 0;
   } else if (event.phase === 'done') {
     d.done.add(event.key || '');
     if (d.current === event.key) d.current = null;
+    const dl = findOrCreateDl(event.key, event.filename);
+    dl.phase = 'done';
   } else if (event.phase === 'error') {
     if (event.error) d.errors.set(event.key || '', event.error);
     if (d.current === event.key) d.current = null;
+    const dl = findOrCreateDl(event.key, event.filename);
+    dl.phase = 'error'; dl.error = event.error || 'Échec';
   } else if (event.phase === 'idle') {
     d.current = null;
     if (event.data) { library = event.data; render(); }
     if (event.completed) sfx.add();
   }
 
+  renderFranimeDownloads();
   renderFranimeDetail();
-  updateFranimeNow();
   updateFranimeButton();
 });
