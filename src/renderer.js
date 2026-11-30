@@ -3935,7 +3935,7 @@ function renderFranimeDownloads() {
 
     if (dl.phase === 'browser') {
       iconName = 'external';
-      meta = dl.retries ? `Lien mort — relance la vidéo (essai ${dl.retries + 1})…` : 'Lance l\'épisode dans la fenêtre ouverte…';
+      meta = dl.retries ? `Lien mort — essaie un autre lecteur (essai ${dl.retries + 1})…` : 'Lance la vidéo dans la fenêtre — le téléchargement démarre automatiquement';
       cls = 'active';
     } else if (dl.phase === 'downloading') {
       iconName = 'download';
