@@ -2646,11 +2646,22 @@ const FRANIME_API = 'https://api.franime.fr/api/';
 let franimeCache = null;
 let franimeCacheTs = 0;
 
+function franimeApiFetch(endpoint) {
+  return new Promise((resolve, reject) => {
+    const https = require('https');
+    https.get(FRANIME_API + endpoint, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
+      if (res.statusCode !== 200) { res.destroy(); return reject(new Error(`HTTP ${res.statusCode}`)); }
+      let body = '';
+      res.on('data', (d) => { body += d; });
+      res.on('end', () => { try { resolve(JSON.parse(body)); } catch (e) { reject(e); } });
+      res.on('error', reject);
+    }).on('error', reject);
+  });
+}
+
 async function franimeGetAnimes() {
   if (franimeCache && Date.now() - franimeCacheTs < 3600000) return franimeCache;
-  const res = await net.fetch(FRANIME_API + 'animes');
-  if (!res.ok) throw new Error(`API franime.fr : HTTP ${res.status}`);
-  franimeCache = await res.json();
+  franimeCache = await franimeApiFetch('animes');
   franimeCacheTs = Date.now();
   return franimeCache;
 }
