@@ -2704,98 +2704,22 @@ function sendFranimeEvent(payload) {
 }
 
 let franimeWin = null;
+let franimeBrowserWin = null;
 
 function getFranimeSession() {
   return session.fromPartition('persist:franime');
 }
 
-async function ensureFranimeWindow() {
-  if (franimeWin && !franimeWin.isDestroyed()) return franimeWin;
-  franimeWin = new BrowserWindow({
-    show: false, width: 800, height: 600,
-    webPreferences: {
-      session: getFranimeSession(),
-      nodeIntegration: false, contextIsolation: true,
-    },
-  });
-  await franimeWin.loadURL('https://franime.fr');
-  return franimeWin;
-}
-
-async function franimeGetEmbedUrl(animeId, saisonIdx, epIdx, lang, lecteurIdx) {
-  const win = await ensureFranimeWindow();
-  const url = `${FRANIME_API}anime/${animeId}/${saisonIdx}/${epIdx}/${lang}/${lecteurIdx}`;
-  const text = await win.webContents.executeJavaScript(
-    `fetch(${JSON.stringify(url)}).then(r=>r.text()).catch(()=>'')`
-  );
-  const trimmed = (text || '').trim();
-  if (!trimmed || trimmed === 'https://franime.fr' || trimmed.length < 10) return null;
-  return trimmed;
-}
-
 const FRANIME_VIDEO_PATTERNS = [
-  /\.mp4(\?|$)/i, /\.m3u8(\?|$)/i, /\.webm(\?|$)/i, /\.ts(\?|$)/i,
+  /\.mp4(\?|$)/i, /\.m3u8(\?|$)/i, /\.webm(\?|$)/i,
   /\/hls\//i, /master\.m3u8/i, /index\.m3u8/i,
-  /\/video\//i, /mediadelivery/i, /\/embed\//i,
-  /filemoon/i, /sibnet.*\/video/i, /vidmoly/i,
+  /mediadelivery/i,
 ];
 
 function looksLikeVideoUrl(url) {
-  if (/\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf)(\?|$)/i.test(url)) return false;
+  if (/\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|json)(\?|$)/i.test(url)) return false;
+  if (/\.(html|htm|php)(\?|$)/i.test(url)) return false;
   return FRANIME_VIDEO_PATTERNS.some((p) => p.test(url));
-}
-
-async function franimeExtractVideoUrl(embedUrl) {
-  return new Promise((resolve) => {
-    const win = new BrowserWindow({
-      show: false, width: 960, height: 540,
-      webPreferences: {
-        session: getFranimeSession(),
-        nodeIntegration: false, contextIsolation: true,
-      },
-    });
-
-    let resolved = false;
-    const done = (url) => {
-      if (resolved) return;
-      resolved = true;
-      clearTimeout(timer);
-      try { win.destroy(); } catch {}
-      resolve(url);
-    };
-
-    const timer = setTimeout(() => done(null), 30000);
-
-    win.webContents.session.webRequest.onBeforeRequest((details, cb) => {
-      if (!resolved && details.resourceType !== 'mainFrame' && looksLikeVideoUrl(details.url)) {
-        done(details.url);
-      }
-      cb({});
-    });
-
-    win.webContents.on('did-fail-load', () => done(null));
-    win.webContents.on('did-finish-load', () => {
-      setTimeout(() => {
-        if (resolved) return;
-        win.webContents.executeJavaScript(`
-          (function() {
-            var v = document.querySelector('video');
-            if (v && v.src) return v.src;
-            var s = document.querySelector('video source');
-            if (s && s.src) return s.src;
-            // Click play buttons
-            var btns = document.querySelectorAll('button, .play-btn, .vjs-big-play-button, [class*="play"], .btn-play');
-            btns.forEach(function(b) { try { b.click(); } catch(e) {} });
-            return '';
-          })()
-        `).then((src) => {
-          if (src && !resolved) done(src);
-        }).catch(() => {});
-      }, 2000);
-    });
-
-    win.loadURL(embedUrl).catch(() => done(null));
-  });
 }
 
 async function franimeDownloadFile(videoUrl, target, key) {
@@ -2832,91 +2756,80 @@ async function franimeDownloadFile(videoUrl, target, key) {
       res.on('error', (e) => { ws.destroy(); reject(e); });
     });
     req.on('error', reject);
-    req.setTimeout(60000, () => { req.destroy(); reject(new Error('timeout')); });
+    req.setTimeout(120000, () => { req.destroy(); reject(new Error('timeout')); });
   });
 }
-
-const franimeQueue = [];
-let franimeRunning = false;
 
 ipcMain.handle('franime-start-download', async (_e, params) => {
   const data = loadData();
   const folder = data.watchFolders.find((f) => fs.existsSync(f));
   if (!folder) return { ok: false, error: "Ajoute d'abord un dossier suivi dans Shelf." };
 
-  const { animeId, saisonIdx, epIdx, lang, lecteurIdx, lecteurCount, animeTitle, saisonTitle } = params;
+  const { animeTitle, saisonTitle, epIdx, lang } = params;
   const epNum = epIdx + 1;
-  const sanitized = safeName(`${animeTitle} - ${saisonTitle || 'S01'} - EP${String(epNum).padStart(2, '0')} [${lang.toUpperCase()}]`);
-  const key = `fra:${animeId}:${saisonIdx}:${epIdx}:${lang}:${lecteurIdx}`;
+  const filename = safeName(`${animeTitle} - ${saisonTitle || 'S01'} - EP${String(epNum).padStart(2, '0')} [${lang.toUpperCase()}]`);
 
-  if (franimeQueue.some((q) => q.key === key)) return { ok: true, key };
+  if (franimeBrowserWin && !franimeBrowserWin.isDestroyed()) {
+    franimeBrowserWin.focus();
+    return { ok: false, error: 'Ferme d\'abord la fenêtre FRAnime ouverte.' };
+  }
 
-  franimeQueue.push({
-    key, animeId, saisonIdx, epIdx, lang, lecteurIdx,
-    lecteurCount: lecteurCount || 1,
-    animeTitle, saisonTitle, filename: sanitized, folder,
+  const win = new BrowserWindow({
+    width: 1000, height: 700, show: true,
+    title: `FRAnime — ${animeTitle}`,
+    autoHideMenuBar: true,
+    webPreferences: {
+      session: getFranimeSession(),
+      nodeIntegration: false, contextIsolation: true,
+    },
   });
-  sendFranimeEvent({ phase: 'queued', key, filename: sanitized });
-  runFranimeQueue();
-  return { ok: true, key };
+  franimeBrowserWin = win;
+
+  let captured = false;
+  const fraSession = getFranimeSession();
+
+  fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
+    if (!captured && details.resourceType !== 'mainFrame' && looksLikeVideoUrl(details.url)) {
+      captured = true;
+      const videoUrl = details.url;
+      sendFranimeEvent({ phase: 'downloading', key: filename, filename, received: 0, total: 0 });
+
+      const ext = /\.webm/i.test(videoUrl) ? '.webm' : '.mp4';
+      const showDir = safeName(animeTitle);
+      const target = path.join(folder, showDir, filename + ext);
+
+      try { win.close(); } catch {}
+      franimeBrowserWin = null;
+
+      franimeDownloadFile(videoUrl, target, filename)
+        .then(async () => {
+          sendFranimeEvent({ phase: 'done', key: filename, filename });
+          const d = await rescanAll(loadData());
+          sendFranimeEvent({ phase: 'idle', completed: 1, data: d });
+        })
+        .catch((e) => {
+          sendFranimeEvent({ phase: 'error', key: filename, error: e.message });
+          sendFranimeEvent({ phase: 'idle', completed: 0 });
+        });
+    }
+    cb({});
+  });
+
+  win.on('closed', () => {
+    franimeBrowserWin = null;
+    if (!captured) {
+      fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (d, cb) => cb({}));
+    }
+  });
+
+  sendFranimeEvent({ phase: 'browser', key: filename, filename });
+  win.loadURL('https://franime.fr/recherche');
+  return { ok: true, key: filename, browser: true };
 });
 
 ipcMain.handle('franime-cancel-downloads', () => {
-  franimeQueue.splice(0);
+  if (franimeBrowserWin && !franimeBrowserWin.isDestroyed()) franimeBrowserWin.close();
+  franimeBrowserWin = null;
   sendFranimeEvent({ phase: 'idle' });
   return true;
 });
-
-async function runFranimeQueue() {
-  if (franimeRunning) return;
-  franimeRunning = true;
-  let completed = 0;
-  try {
-    while (franimeQueue.length) {
-      const item = franimeQueue.shift();
-      sendFranimeEvent({ phase: 'resolving', key: item.key, filename: item.filename, remaining: franimeQueue.length });
-
-      try {
-        let videoUrl = null;
-        const tryOrder = [item.lecteurIdx];
-        for (let i = 0; i < item.lecteurCount; i++) {
-          if (i !== item.lecteurIdx) tryOrder.push(i);
-        }
-
-        for (const idx of tryOrder) {
-          sendFranimeEvent({ phase: 'resolving', key: item.key, filename: item.filename, remaining: franimeQueue.length });
-          const embedUrl = await franimeGetEmbedUrl(item.animeId, item.saisonIdx, item.epIdx, item.lang, idx);
-          if (!embedUrl) continue;
-
-          sendFranimeEvent({ phase: 'extracting', key: item.key, filename: item.filename });
-          videoUrl = await franimeExtractVideoUrl(embedUrl);
-          if (videoUrl) break;
-        }
-
-        if (!videoUrl) {
-          sendFranimeEvent({ phase: 'error', key: item.key, error: 'Vidéo introuvable sur ce lecteur — essaie un autre.' });
-          continue;
-        }
-
-        sendFranimeEvent({ phase: 'downloading', key: item.key, filename: item.filename, received: 0, total: 0 });
-        const ext = /\.webm/i.test(videoUrl) ? '.webm' : '.mp4';
-        const showDir = safeName(item.animeTitle);
-        const target = path.join(item.folder, showDir, item.filename + ext);
-
-        await franimeDownloadFile(videoUrl, target, item.key);
-        completed++;
-        sendFranimeEvent({ phase: 'done', key: item.key, filename: item.filename });
-      } catch (e) {
-        sendFranimeEvent({ phase: 'error', key: item.key, error: e.message });
-      }
-    }
-  } finally {
-    franimeRunning = false;
-    if (completed > 0) {
-      const data = await rescanAll(loadData());
-      sendFranimeEvent({ phase: 'idle', completed, data });
-    } else {
-      sendFranimeEvent({ phase: 'idle', completed: 0 });
-    }
-  }
-}

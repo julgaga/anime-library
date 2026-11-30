@@ -3902,18 +3902,15 @@ function showFranimeLecteurPicker(anchor, anime, saison, ep, lang, lecteurs) {
 
 async function startFranimeDownload(anime, saison, ep, lang, lecteurIdx) {
   sfx.click();
-  const key = `fra:${anime.id}:${saison.index}:${ep.index}:${lang}:${lecteurIdx}`;
   franimeDownloads.errors.delete(franimeEpKey(anime.id, saison.index, ep.index, lang));
   renderFranimeDetail();
 
-  const lecteurs = lang === 'vf' ? ep.vf : ep.vo;
   await window.api.franimeStartDownload({
     animeId: anime.id,
     saisonIdx: saison.index,
     epIdx: ep.index,
     lang,
     lecteurIdx,
-    lecteurCount: lecteurs ? lecteurs.length : 1,
     animeTitle: anime.title || anime.titleO,
     saisonTitle: saison.title || `S${String(saison.index + 1).padStart(2, '0')}`,
   });
@@ -3929,7 +3926,7 @@ function updateFranimeNow() {
   document.getElementById('franimeNowFill').style.width = `${pct}%`;
   document.getElementById('franimeNowMeta').textContent = total
     ? `${formatBytes(received)} sur ${formatBytes(total)}`
-    : (current ? 'Résolution du lien…' : '');
+    : (received === 0 && !total ? 'Lance l\'épisode dans la fenêtre FRAnime — le téléchargement démarrera tout seul' : '');
 }
 
 function updateFranimeButton() {
@@ -3951,23 +3948,18 @@ window.api.onFranimeEvent((event) => {
     return;
   }
 
-  if (event.phase === 'queued') {
-    // nothing visual yet
-  } else if (event.phase === 'resolving' || event.phase === 'extracting' || event.phase === 'downloading') {
+  if (event.phase === 'browser') {
     d.current = event.key;
     d.currentName = event.filename || '';
-    if (event.phase === 'downloading') { d.received = 0; d.total = 0; }
+  } else if (event.phase === 'downloading') {
+    d.current = event.key;
+    d.currentName = event.filename || '';
+    d.received = 0; d.total = 0;
   } else if (event.phase === 'done') {
-    if (event.key) {
-      const parts = event.key.split(':');
-      if (parts.length >= 5) d.done.add(`${parts[1]}:${parts[2]}:${parts[3]}:${parts[4]}`);
-    }
+    d.done.add(event.key || '');
     if (d.current === event.key) d.current = null;
   } else if (event.phase === 'error') {
-    if (event.key) {
-      const parts = event.key.split(':');
-      if (parts.length >= 5) d.errors.set(`${parts[1]}:${parts[2]}:${parts[3]}:${parts[4]}`, event.error);
-    }
+    if (event.error) d.errors.set(event.key || '', event.error);
     if (d.current === event.key) d.current = null;
   } else if (event.phase === 'idle') {
     d.current = null;
