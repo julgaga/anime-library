@@ -2711,15 +2711,29 @@ function getFranimeSession() {
 }
 
 const FRANIME_VIDEO_PATTERNS = [
-  /\.mp4(\?|$)/i, /\.m3u8(\?|$)/i, /\.webm(\?|$)/i,
+  /\.mp4(\?|$)/i, /\.m3u8(\?|$)/i, /\.webm(\?|$)/i, /\.mkv(\?|$)/i,
   /\/hls\//i, /master\.m3u8/i, /index\.m3u8/i,
   /mediadelivery/i,
 ];
+const FRANIME_VIDEO_HOSTS = [
+  /uqload\./i, /vidmoly\./i, /sendvid\./i, /filemoon\./i, /sibnet\./i,
+  /voe\.sx/i, /streamtape\./i, /doodstream\./i, /mp4upload\./i,
+  /mixdrop\./i, /upstream\./i, /streamlare\./i, /netu\./i,
+];
+const FRANIME_IGNORE_EXT = /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|json|html|htm|php|xml)(\?|$)/i;
 
-function looksLikeVideoUrl(url) {
-  if (/\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|json)(\?|$)/i.test(url)) return false;
-  if (/\.(html|htm|php)(\?|$)/i.test(url)) return false;
-  return FRANIME_VIDEO_PATTERNS.some((p) => p.test(url));
+function looksLikeVideoUrl(url, resourceType) {
+  if (FRANIME_IGNORE_EXT.test(url)) return false;
+  if (resourceType === 'media') return true;
+  if (FRANIME_VIDEO_PATTERNS.some((p) => p.test(url))) return true;
+  try {
+    const host = new URL(url).hostname;
+    if (FRANIME_VIDEO_HOSTS.some((p) => p.test(host))) {
+      if (/\/e\/|\/embed\/|\/player|\/v\/|\/d\/|\/f\//i.test(url)) return false;
+      return true;
+    }
+  } catch {}
+  return false;
 }
 
 function findFfmpeg() {
@@ -2855,7 +2869,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   const fraSession = getFranimeSession();
 
   fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
-    if (!captured && details.resourceType !== 'mainFrame' && looksLikeVideoUrl(details.url) && !triedUrls.has(details.url)) {
+    if (!captured && details.resourceType !== 'mainFrame' && looksLikeVideoUrl(details.url, details.resourceType) && !triedUrls.has(details.url)) {
       captured = true;
       triedUrls.add(details.url);
       const videoUrl = details.url;
