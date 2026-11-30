@@ -2876,22 +2876,42 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   });
   franimeBrowserWin = win;
 
-  let captured = false;
+  let downloading = false;
   const triedUrls = new Set();
-  const AD_DOMAINS = /doubleclick|googlesyndication|googleadservices|adnxs|adsrvr|facebook\.com|analytics|tracker|popads|popcash|propellerads/i;
+  const AD_DOMAINS = /doubleclick|googlesyndication|googleadservices|adnxs|adsrvr|facebook\.com|analytics|tracker|popads|popcash|propellerads|adserver|syndication|advertising|clicktrack/i;
+  const MIN_VIDEO_BYTES = 1_000_000;
 
-  fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
-    if (captured || details.resourceType === 'mainFrame') return cb({});
-    if (AD_DOMAINS.test(details.url)) return cb({});
-    if (triedUrls.has(details.url)) return cb({});
+  function headCheck(url) {
+    return new Promise((resolve) => {
+      const mod = url.startsWith('https') ? require('https') : require('http');
+      const req = mod.request(url, { method: 'HEAD', headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://franime.fr/' }, timeout: 8000 }, (res) => {
+        const len = parseInt(res.headers['content-length'], 10) || 0;
+        const ct = (res.headers['content-type'] || '').toLowerCase();
+        res.destroy();
+        resolve({ len, ct, status: res.statusCode, location: res.headers.location });
+      });
+      req.on('error', () => resolve({ len: 0, ct: '', status: 0 }));
+      req.on('timeout', () => { req.destroy(); resolve({ len: 0, ct: '', status: 0 }); });
+      req.end();
+    });
+  }
 
-    const isMedia = details.resourceType === 'media';
-    const isVideoUrl = looksLikeVideoUrl(details.url, details.resourceType);
-    if (!isMedia && !isVideoUrl) return cb({});
+  async function tryCapture(videoUrl) {
+    if (downloading || triedUrls.has(videoUrl)) return;
+    triedUrls.add(videoUrl);
 
-    captured = true;
-    triedUrls.add(details.url);
-    const videoUrl = details.url;
+    const isHls = /\.m3u8(\?|$)/i.test(videoUrl) || /\/hls\//i.test(videoUrl);
+
+    if (!isHls) {
+      const head = await headCheck(videoUrl);
+      if (head.status >= 300 && head.status < 400 && head.location) {
+        return tryCapture(head.location);
+      }
+      if (head.ct.includes('text/html')) return;
+      if (head.len > 0 && head.len < MIN_VIDEO_BYTES) return;
+    }
+
+    downloading = true;
     sendFranimeEvent({ phase: 'downloading', key: filename, filename, received: 0, total: 0 });
 
     const ext = /\.webm/i.test(videoUrl) ? '.webm' : '.mp4';
@@ -2906,15 +2926,26 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
         sendFranimeEvent({ phase: 'idle', completed: 1, data: d });
       })
       .catch((e) => {
-        captured = false;
+        downloading = false;
         sendFranimeEvent({ phase: 'retry', key: filename, error: e.message });
       });
+  }
+
+  fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
+    if (downloading || details.resourceType === 'mainFrame') return cb({});
+    if (AD_DOMAINS.test(details.url)) return cb({});
+
+    const isMedia = details.resourceType === 'media';
+    const isVideoUrl = looksLikeVideoUrl(details.url, details.resourceType);
+    if (!isMedia && !isVideoUrl) return cb({});
+
+    tryCapture(details.url);
     cb({});
   });
 
   win.on('closed', () => {
     franimeBrowserWin = null;
-    if (!captured) {
+    if (!downloading) {
       fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (d, cb2) => cb2({}));
     }
   });
