@@ -3060,6 +3060,29 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       });
   }
 
+  // Download a segment using Electron's net module (uses session cookies like the browser)
+  function fetchSegmentViaSession(segUrl) {
+    const { net } = require('electron');
+    return new Promise((resolve, reject) => {
+      const request = net.request({ url: segUrl, session: fraSession, useSessionCookies: true });
+      request.setHeader('Referer', 'https://uqload.vc/');
+      request.setHeader('Origin', 'https://uqload.vc');
+      request.setHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+
+      request.on('response', (response) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.on('end', () => {
+          const data = Buffer.concat(chunks);
+          resolve({ status: response.statusCode, data });
+        });
+        response.on('error', reject);
+      });
+      request.on('error', reject);
+      request.end();
+    });
+  }
+
   function startSegmentPatternDownload(firstSegUrl) {
     if (downloading) return;
     downloading = true;
@@ -3089,25 +3112,33 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       const ws = fs.createWriteStream(partPath);
       let totalBytes = 0;
       let segNum = 1;
-      let consecutiveErrors = 0;
+      const MAX_SEGMENTS = 2000;
 
-      while (consecutiveErrors < 3) {
+      while (segNum <= MAX_SEGMENTS) {
         const segUrl = `${baseUrl}${segNum}${suffix}${queryStr}`;
         try {
-          const bytes = await hlsDownloadSegment(segUrl, ws);
-          if (bytes === 0) { consecutiveErrors++; continue; }
-          totalBytes += bytes;
-          consecutiveErrors = 0;
-          sendFranimeEvent({ phase: 'progress', key: filename, received: segNum, total: 0, totalBytes });
-          if (segNum % 20 === 0) console.log(`[FRAnime] SEG: ${segNum} segments (${Math.round(totalBytes / 1048576)} MB)`);
-        } catch (e) {
-          if (e.message.includes('404') || e.message.includes('403')) {
-            console.log(`[FRAnime] SEG: segment ${segNum} → ${e.message} — end of stream`);
+          const result = await fetchSegmentViaSession(segUrl);
+          if (result.status !== 200) {
+            console.log(`[FRAnime] SEG: segment ${segNum} → HTTP ${result.status} — end of stream`);
             break;
           }
-          consecutiveErrors++;
-          console.log(`[FRAnime] SEG: segment ${segNum} error: ${e.message} (${consecutiveErrors}/3)`);
-          if (consecutiveErrors >= 3) break;
+          if (!result.data || result.data.length === 0) {
+            console.log(`[FRAnime] SEG: segment ${segNum} → empty — end of stream`);
+            break;
+          }
+          // Skip if response is HTML error page (< 1KB and starts with <)
+          if (result.data.length < 1024 && result.data[0] === 0x3C) {
+            console.log(`[FRAnime] SEG: segment ${segNum} → HTML error (${result.data.length} bytes) — end of stream`);
+            break;
+          }
+          ws.write(result.data);
+          totalBytes += result.data.length;
+          sendFranimeEvent({ phase: 'progress', key: filename, received: segNum, total: 0, totalBytes });
+          if (segNum % 20 === 0) console.log(`[FRAnime] SEG: ${segNum} segments (${Math.round(totalBytes / 1048576)} MB)`);
+          if (segNum === 1) console.log(`[FRAnime] SEG: first segment OK — ${result.data.length} bytes`);
+        } catch (e) {
+          console.log(`[FRAnime] SEG: segment ${segNum} error: ${e.message} — end of stream`);
+          break;
         }
         segNum++;
       }
