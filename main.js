@@ -2974,6 +2974,11 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
     if (downloading || details.resourceType === 'mainFrame') return cb({});
 
+    // Log API calls to understand SPA behavior
+    if (details.url.includes('api.franime.fr') || details.url.includes('/api/')) {
+      console.log(`[FRAnime] API ${details.resourceType} → ${details.url.substring(0, 200)}`);
+    }
+
     const isMedia = details.resourceType === 'media';
     const isVideo = isVideoFileUrl(details.url);
     const knownHost = isKnownVideoHost(details.url);
@@ -2999,13 +3004,45 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   console.log(`[FRAnime] OPENING URL: ${epUrl} (animeId=${animeId}, s=${saisonIdx}, e=${epIdx})`);
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
 
-  // Load homepage first to establish cookies/session, then navigate to episode
+  // Intercept API responses to see errors
+  fraSession.webRequest.onCompleted({ urls: ['*://api.franime.fr/*'] }, (details) => {
+    console.log(`[FRAnime] API-RESP ${details.statusCode} ${details.url.substring(0, 200)}`);
+  });
+  fraSession.webRequest.onErrorOccurred({ urls: ['*://api.franime.fr/*'] }, (details) => {
+    console.log(`[FRAnime] API-ERR ${details.error} ${details.url.substring(0, 200)}`);
+  });
+
+  // Load homepage first to establish cookies/session, then navigate via SPA router
   win.loadURL('https://franime.fr/');
+  let navigated = false;
   win.webContents.once('did-finish-load', () => {
     console.log('[FRAnime] Homepage loaded, waiting for SPA init…');
-    setTimeout(() => {
-      console.log(`[FRAnime] Navigating to episode: ${epUrl}`);
-      win.webContents.executeJavaScript(`window.location.href = '${epUrl}'`);
+    setTimeout(async () => {
+      if (navigated) return;
+      navigated = true;
+      console.log(`[FRAnime] Trying SPA navigation to: /anime/${animeId}?s=${saisonIdx}&e=${epIdx}`);
+      try {
+        // Try Next.js router push first
+        await win.webContents.executeJavaScript(`
+          (function() {
+            // Try Next.js router
+            if (window.__NEXT_DATA__ && window.next && window.next.router) {
+              window.next.router.push('/anime/${animeId}?s=${saisonIdx}&e=${epIdx}');
+              return 'next-router';
+            }
+            // Fallback: use link click simulation
+            var a = document.createElement('a');
+            a.href = '/anime/${animeId}?s=${saisonIdx}&e=${epIdx}';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            return 'link-click';
+          })()
+        `).then(r => console.log(`[FRAnime] SPA nav method: ${r}`));
+      } catch (e) {
+        console.log(`[FRAnime] SPA nav error: ${e.message}, falling back to loadURL`);
+        win.loadURL(epUrl);
+      }
     }, 3000);
   });
   return { ok: true, key: filename, browser: true };
