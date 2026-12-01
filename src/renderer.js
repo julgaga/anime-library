@@ -3944,7 +3944,13 @@ function renderFranimeDownloads() {
       cls = 'active';
     } else if (dl.phase === 'downloading') {
       iconName = 'download';
-      meta = dl.total ? `${formatBytes(dl.received)} / ${formatBytes(dl.total)} — ${pct} %` : 'Démarrage…';
+      if (dl.totalBytes) {
+        meta = `Segment ${dl.received}/${dl.total} — ${Math.round(dl.totalBytes / 1048576)} Mo — ${pct} %`;
+      } else if (dl.total) {
+        meta = `${formatBytes(dl.received)} / ${formatBytes(dl.total)} — ${pct} %`;
+      } else {
+        meta = 'Démarrage…';
+      }
       cls = 'active';
     } else if (dl.phase === 'done') {
       iconName = 'check';
@@ -4011,8 +4017,9 @@ window.api.onFranimeEvent((event) => {
   if (event.phase === 'progress') {
     d.received = event.received;
     d.total = event.total || d.total;
+    if (event.totalBytes) d.totalBytes = event.totalBytes;
     const dl = franimeHistory.find((h) => h.phase === 'downloading');
-    if (dl) { dl.received = d.received; dl.total = d.total; }
+    if (dl) { dl.received = d.received; dl.total = d.total; if (event.totalBytes) dl.totalBytes = event.totalBytes; }
     renderFranimeDownloads();
     updateFranimeButton();
     return;
