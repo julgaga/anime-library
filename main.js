@@ -3062,8 +3062,11 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       console.log(`[FRAnime] Lecteur API response: ${watchUrl.substring(0, 200)}`);
 
       if (watchUrl.startsWith('http')) {
-        console.log(`[FRAnime] Loading watch URL: ${watchUrl}`);
-        win.loadURL(watchUrl);
+        console.log(`[FRAnime] Injecting watch2 iframe: ${watchUrl.substring(0, 100)}…`);
+        // Load as iframe in the current page to keep Cloudflare session
+        await win.webContents.executeJavaScript(`
+          document.body.innerHTML = '<iframe src="${watchUrl.replace(/"/g, '&quot;')}" style="position:fixed;top:0;left:0;width:100%;height:100%;border:none;z-index:99999"></iframe>';
+        `);
       } else {
         console.log(`[FRAnime] Unexpected response, loading anime page for manual navigation`);
         win.loadURL(epUrl);
