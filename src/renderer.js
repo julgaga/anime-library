@@ -3935,7 +3935,9 @@ function renderFranimeDownloads() {
 
     if (dl.phase === 'browser') {
       iconName = 'external';
-      meta = dl.retries ? `Lien mort — essaie un autre lecteur (essai ${dl.retries + 1})…` : 'Lance la vidéo dans la fenêtre — le téléchargement démarre automatiquement';
+      meta = dl.needsLogin
+        ? 'Connecte-toi sur franime.fr dans la fenêtre — la navigation suivra automatiquement'
+        : dl.retries ? `Lien mort — essaie un autre lecteur (essai ${dl.retries + 1})…` : 'Lance la vidéo dans la fenêtre — le téléchargement démarre automatiquement';
       cls = 'active';
     } else if (dl.phase === 'downloading') {
       iconName = 'download';
@@ -4018,6 +4020,7 @@ window.api.onFranimeEvent((event) => {
     d.currentName = event.filename || '';
     const dl = findOrCreateDl(event.key, event.filename);
     dl.phase = 'browser';
+    if (event.needsLogin) dl.needsLogin = true;
   } else if (event.phase === 'downloading') {
     d.current = event.key;
     d.currentName = event.filename || '';

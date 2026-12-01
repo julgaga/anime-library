@@ -3004,47 +3004,47 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   console.log(`[FRAnime] OPENING URL: ${epUrl} (animeId=${animeId}, s=${saisonIdx}, e=${epIdx})`);
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
 
-  // Intercept API responses to see errors
-  fraSession.webRequest.onCompleted({ urls: ['*://api.franime.fr/*'] }, (details) => {
-    console.log(`[FRAnime] API-RESP ${details.statusCode} ${details.url.substring(0, 200)}`);
-  });
-  fraSession.webRequest.onErrorOccurred({ urls: ['*://api.franime.fr/*'] }, (details) => {
-    console.log(`[FRAnime] API-ERR ${details.error} ${details.url.substring(0, 200)}`);
+  // Check if already logged into franime.fr (persistent session)
+  function checkAuth() {
+    return new Promise((resolve) => {
+      const https = require('https');
+      const cookies = fraSession.cookies;
+      cookies.get({ domain: 'franime.fr' }).then((cks) => {
+        const hasToken = cks.some((c) => c.name === 'token' || c.name === 'session' || c.name === 'next-auth' || c.name.includes('auth'));
+        resolve(hasToken);
+      }).catch(() => resolve(false));
+    });
+  }
+
+  // Monitor auth API responses to detect successful login
+  let authOk = false;
+  fraSession.webRequest.onCompleted({ urls: ['*://api.franime.fr/api/auth*'] }, (details) => {
+    console.log(`[FRAnime] AUTH-RESP ${details.statusCode}`);
+    if (details.statusCode === 200 && !authOk && !downloading) {
+      authOk = true;
+      console.log(`[FRAnime] Auth OK! Navigating to episode…`);
+      setTimeout(() => {
+        if (win && !win.isDestroyed()) {
+          win.loadURL(epUrl);
+        }
+      }, 1500);
+    }
   });
 
-  // Load homepage first to establish cookies/session, then navigate via SPA router
-  win.loadURL('https://franime.fr/');
-  let navigated = false;
-  win.webContents.once('did-finish-load', () => {
-    console.log('[FRAnime] Homepage loaded, waiting for SPA init…');
-    setTimeout(async () => {
-      if (navigated) return;
-      navigated = true;
-      console.log(`[FRAnime] Trying SPA navigation to: /anime/${animeId}?s=${saisonIdx}&e=${epIdx}`);
-      try {
-        // Try Next.js router push first
-        await win.webContents.executeJavaScript(`
-          (function() {
-            // Try Next.js router
-            if (window.__NEXT_DATA__ && window.next && window.next.router) {
-              window.next.router.push('/anime/${animeId}?s=${saisonIdx}&e=${epIdx}');
-              return 'next-router';
-            }
-            // Fallback: use link click simulation
-            var a = document.createElement('a');
-            a.href = '/anime/${animeId}?s=${saisonIdx}&e=${epIdx}';
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            return 'link-click';
-          })()
-        `).then(r => console.log(`[FRAnime] SPA nav method: ${r}`));
-      } catch (e) {
-        console.log(`[FRAnime] SPA nav error: ${e.message}, falling back to loadURL`);
-        win.loadURL(epUrl);
-      }
-    }, 3000);
-  });
+  // Start: load login page or anime page depending on auth state
+  const isLoggedIn = await checkAuth();
+  console.log(`[FRAnime] Auth state: ${isLoggedIn ? 'logged in' : 'NOT logged in'}`);
+
+  if (isLoggedIn) {
+    // Already logged in, go directly to episode
+    authOk = true;
+    win.loadURL(epUrl);
+  } else {
+    // Need to login first — show login page
+    console.log('[FRAnime] Opening login page — user must log in to franime.fr');
+    sendFranimeEvent({ phase: 'browser', key: filename, filename, needsLogin: true });
+    win.loadURL('https://franime.fr/login');
+  }
   return { ok: true, key: filename, browser: true };
 });
 
