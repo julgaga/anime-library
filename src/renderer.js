@@ -3907,6 +3907,7 @@ async function startFranimeDownload(anime, saison, ep, lang, lecteurIdx) {
 
   const res = await window.api.franimeStartDownload({
     animeId: anime.id,
+    animeSlug: anime.slug || '',
     saisonIdx: saison.index,
     epIdx: ep.index,
     lang,

@@ -2666,9 +2666,15 @@ async function franimeGetAnimes() {
   return franimeCache;
 }
 
+function franimeSlugify(text) {
+  return (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
 function franimeMapAnime(a) {
+  const slug = franimeSlugify(a.titles?.en || a.titles?.en_jp || a.titleO || a.title);
   return {
-    id: a.id, titleO: a.titleO, title: a.title,
+    id: a.id, titleO: a.titleO, title: a.title, slug,
     affiche: a.affiche || a.affiche_small,
     description: (a.description || '').substring(0, 400),
     note: a.note, format: a.format, status: a.status,
@@ -2836,7 +2842,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   const folder = data.watchFolders.find((f) => fs.existsSync(f));
   if (!folder) return { ok: false, error: "Ajoute d'abord un dossier suivi dans Shelf." };
 
-  const { animeId, animeTitle, saisonTitle, saisonIdx, epIdx, lang } = params;
+  const { animeId, animeSlug, animeTitle, saisonTitle, saisonIdx, epIdx, lang } = params;
   const epNum = epIdx + 1;
   const filename = safeName(`${animeTitle} - ${saisonTitle || 'S01'} - EP${String(epNum).padStart(2, '0')} [${lang.toUpperCase()}]`);
 
@@ -3000,8 +3006,11 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     }
   });
 
-  const epUrl = `https://franime.fr/anime/${animeId}?s=${saisonIdx}&e=${epIdx}`;
-  console.log(`[FRAnime] OPENING URL: ${epUrl} (animeId=${animeId}, s=${saisonIdx}, e=${epIdx})`);
+  const slug = animeSlug || franimeSlugify(animeTitle);
+  const seasonNum = saisonIdx + 1;
+  const epNum2 = epIdx + 1;
+  const epUrl = `https://franime.fr/anime/${slug}?anime_id=${animeId}&s=${seasonNum}&ep=${epNum2}&lang=${lang}`;
+  console.log(`[FRAnime] OPENING URL: ${epUrl}`);
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
 
   // Check if logged into franime.fr (persistent session)
@@ -3020,104 +3029,29 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     if (msg.startsWith('[FRA')) console.log(`[FRAnime] PAGE: ${msg}`);
   });
 
-  // After auth + page load, hijack a real Next.js link for SPA navigation
-  async function navigateToAnime() {
-    if (win.isDestroyed() || downloading) return;
-    console.log(`[FRAnime] Attempting SPA navigation to anime ${animeId}…`);
-
-    try {
-      const result = await win.webContents.executeJavaScript(`
-        (function() {
-          // Install fetch interceptor
-          if (!window.__fra_intercepted) {
-            window.__fra_intercepted = true;
-            const _fetch = window.fetch;
-            window.fetch = function(url) {
-              const u = typeof url === 'string' ? url : (url && url.url) || '';
-              if (u.includes('api.franime') || u.includes('/api/')) {
-                console.log('[FRA-FETCH] ' + u.substring(0, 200));
-              }
-              return _fetch.apply(this, arguments).then(function(r) {
-                if (u.includes('api.franime') || u.includes('/api/')) {
-                  r.clone().text().then(function(body) {
-                    console.log('[FRA-RESP] ' + r.status + ' ' + u.substring(0, 100) + ' → ' + body.substring(0, 200));
-                  }).catch(function(){});
-                }
-                return r;
-              });
-            };
-          }
-
-          // Find an existing Next.js Link (anchor with onclick handler) and hijack it
-          var links = document.querySelectorAll('a[href^="/anime/"]');
-          console.log('[FRA] Found ' + links.length + ' anime links in DOM');
-
-          if (links.length > 0) {
-            // Hijack the first anime link to point to our anime
-            var link = links[0];
-            var origHref = link.href;
-            link.href = '/anime/${animeId}?s=${saisonIdx}&e=${epIdx}';
-            console.log('[FRA] Hijacked link from ' + origHref + ' to ' + link.href);
-            link.click();
-            // Restore original href after a tick
-            setTimeout(function() { link.href = origHref; }, 500);
-            return 'hijacked-link';
-          }
-
-          // No anime links found — try Next.js router directly
-          // Check various places Next.js exposes the router
-          if (typeof window.__next !== 'undefined' && window.__next.router) {
-            window.__next.router.push('/anime/${animeId}?s=${saisonIdx}&e=${epIdx}');
-            return 'next-router';
-          }
-
-          // Try React fiber to find router
-          var root = document.getElementById('__next');
-          if (root && root._reactRootContainer) {
-            console.log('[FRA] Found React root, trying internal navigation');
-          }
-
-          // Last resort: search for navigation function in React components
-          // Try dispatching popstate after pushState
-          window.history.pushState({}, '', '/anime/${animeId}?s=${saisonIdx}&e=${epIdx}');
-          window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
-          return 'popstate';
-        })()
-      `);
-      console.log(`[FRAnime] Navigation method: ${result}`);
-    } catch (e) {
-      console.log(`[FRAnime] injection error: ${e.message}`);
-    }
-  }
-
   // Monitor auth API responses to detect successful login
   let authOk = false;
   fraSession.webRequest.onCompleted({ urls: ['*://api.franime.fr/api/auth*'] }, (details) => {
     console.log(`[FRAnime] AUTH-RESP ${details.statusCode}`);
     if (details.statusCode === 200 && !authOk && !downloading) {
       authOk = true;
-      console.log('[FRAnime] Auth OK! Loading homepage then navigating…');
-      // After login, load homepage then inject interceptors and navigate
+      console.log(`[FRAnime] Auth OK! Loading anime page: ${epUrl}`);
       setTimeout(() => {
         if (win.isDestroyed()) return;
-        win.loadURL('https://franime.fr/');
-        win.webContents.once('did-finish-load', () => {
-          setTimeout(() => navigateToAnime(), 3000);
-        });
+        win.loadURL(epUrl);
       }, 1500);
     }
   });
 
-  // Start
+  // Start — try direct URL with correct slug format
   const isLoggedIn = await checkAuth();
   console.log(`[FRAnime] Auth state: ${isLoggedIn ? 'logged in' : 'NOT logged in'}`);
 
   if (isLoggedIn) {
     authOk = true;
-    win.loadURL('https://franime.fr/');
-    win.webContents.once('did-finish-load', () => {
-      setTimeout(() => navigateToAnime(), 3000);
-    });
+    // Try loading the anime page directly with correct URL format
+    console.log(`[FRAnime] Loading anime page directly: ${epUrl}`);
+    win.loadURL(epUrl);
   } else {
     console.log('[FRAnime] Opening login page');
     sendFranimeEvent({ phase: 'browser', key: filename, filename, needsLogin: true });
