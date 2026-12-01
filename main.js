@@ -3016,6 +3016,8 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   let downloading = false;
   const triedUrls = new Set();
   const MIN_VIDEO_BYTES = 2_000_000;
+  const hlsCandidates = [];
+  let hlsTimer = null;
 
   function headCheck(url) {
     return new Promise((resolve) => {
@@ -3058,12 +3060,31 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   }
 
   async function tryCapture(videoUrl, resourceType) {
-    if (downloading || triedUrls.has(videoUrl)) return;
+    if (triedUrls.has(videoUrl)) return;
     triedUrls.add(videoUrl);
 
     const host = (() => { try { return new URL(videoUrl).hostname; } catch { return '?'; } })();
     const knownHost = isKnownVideoHost(videoUrl);
     const isHls = /\.m3u8(\?|$)/i.test(videoUrl) || /\/hls\//i.test(videoUrl);
+
+    // HLS candidates can accumulate even while other processing happens
+    if (knownHost && isHls) {
+      hlsCandidates.push(videoUrl);
+      console.log(`[FRAnime] ★ HLS candidate #${hlsCandidates.length} | ${host} | ${videoUrl.substring(0, 150)}`);
+      if (hlsTimer) clearTimeout(hlsTimer);
+      hlsTimer = setTimeout(() => {
+        if (downloading) return;
+        // Prefer variant playlist (index-v1-a1) over master, prefer non-.urlset paths
+        const best = hlsCandidates.find((u) => /index-v\d/i.test(u))
+          || hlsCandidates.find((u) => !/master\.m3u8/i.test(u) && !/\.urlset\//i.test(u))
+          || hlsCandidates[hlsCandidates.length - 1];
+        console.log(`[FRAnime] HLS: picked best from ${hlsCandidates.length} candidates → ${best.substring(0, 150)}`);
+        startDownload(best);
+      }, 4000);
+      return;
+    }
+
+    if (downloading) return;
 
     console.log(`[FRAnime] ${knownHost ? '★' : '·'} ${resourceType} | ${host} | ${videoUrl.substring(0, 120)}`);
 
@@ -3074,11 +3095,6 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       }
       if (/\/e\/|\/embed\/|\/player|\/v\/|\/d\/|\/f\//i.test(videoUrl)) {
         console.log('[FRAnime]   SKIP (embed page, not video file)');
-        return;
-      }
-      if (isHls) {
-        console.log('[FRAnime]   HLS from known host → ffmpeg');
-        if (!downloading) startDownload(videoUrl);
         return;
       }
       const head = await headCheck(videoUrl);
@@ -3115,7 +3131,12 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   }
 
   fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
-    if (downloading || details.resourceType === 'mainFrame') return cb({});
+    if (details.resourceType === 'mainFrame') return cb({});
+
+    // Let HLS URLs from known hosts through even during download (for candidate collection)
+    const knownHost = isKnownVideoHost(details.url);
+    const isHlsUrl = /\.m3u8(\?|$)/i.test(details.url) || /\/hls\//i.test(details.url);
+    if (downloading && !(knownHost && isHlsUrl)) return cb({});
 
     // Log API calls to understand SPA behavior
     if (details.url.includes('api.franime.fr') || details.url.includes('/api/')) {
@@ -3124,7 +3145,6 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
     const isMedia = details.resourceType === 'media';
     const isVideo = isVideoFileUrl(details.url);
-    const knownHost = isKnownVideoHost(details.url);
 
     if (details.resourceType === 'subFrame') {
       console.log(`[FRAnime] IFRAME → ${details.url.substring(0, 150)}`);
@@ -3145,6 +3165,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
   win.on('closed', () => {
     franimeBrowserWin = null;
+    if (hlsTimer) { clearTimeout(hlsTimer); hlsTimer = null; }
     if (!downloading) {
       fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (d, cb2) => cb2({}));
     }
