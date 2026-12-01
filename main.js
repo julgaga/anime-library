@@ -2721,37 +2721,70 @@ async function animeSamaGetAnimeDetail(slug) {
   return { slug, title, saisons };
 }
 
-async function animeSamaGetEpisodes(slug, saisonPath) {
-  const url = `${ANIMESAMA_BASE}/catalogue/${slug}/${saisonPath}`;
-  const html = await animeSamaFetch(url);
-  // Extract eps1 array
+function parseEpisodesHtml(html) {
   const epsMatch = html.match(/var eps1\s*=\s*\[([^\]]*)\]/);
-  if (!epsMatch) return { episodes: [], lecteurs: {}, jeton: '', langs: [] };
-  const epsRaw = epsMatch[1];
-  const episodes = [...epsRaw.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
-  // Extract epsMeta
+  if (!epsMatch) return null;
+  const episodes = [...epsMatch[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]);
   const metaMatch = html.match(/var epsMeta\s*=\s*(\{[^;]+\});/);
   const meta = metaMatch ? JSON.parse(metaMatch[1]) : {};
-  // Extract epsJeton
   const jetonMatch = html.match(/var epsJeton\s*=\s*"([^"]*)"/);
   const jeton = jetonMatch ? jetonMatch[1] : '';
-  // Extract available languages (links in the page)
-  const langs = [];
-  if (html.includes('/vostfr')) langs.push('vostfr');
-  if (html.includes('/vf')) langs.push('vf');
-  // Extract lecteursInfos for host name mapping
   const infosMatch = html.match(/var lecteursInfos\s*=\s*(\{[^;]+\});/);
   const lecteursInfos = infosMatch ? JSON.parse(infosMatch[1]) : {};
-  // Count lecteurs (eps1, eps2, eps3...)
-  const lecteurCount = [1, 2, 3, 4, 5].filter((n) => html.includes(`var eps${n}`)).length;
-  // Extract all eps arrays
+  const lecteurCount = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((n) => html.includes(`var eps${n}`)).length;
   const allEps = {};
   for (let n = 1; n <= lecteurCount; n++) {
     const re = new RegExp(`var eps${n}\\s*=\\s*\\[([^\\]]*)\\]`);
     const em = html.match(re);
     if (em) allEps[n] = [...em[1].matchAll(/"([^"]*)"/g)].map((x) => x[1]);
   }
-  return { episodes, meta, jeton, langs, lecteursInfos, lecteurCount, allEps, url };
+  return { episodes, meta, jeton, lecteursInfos, lecteurCount, allEps };
+}
+
+async function animeSamaGetEpisodes(slug, saisonPath) {
+  const url = `${ANIMESAMA_BASE}/catalogue/${slug}/${saisonPath}`;
+  const html = await animeSamaFetch(url);
+
+  // Detect available languages from ct-langue links
+  const availLangs = [];
+  const langRe = /id="switch(VOSTFR|VF\d*|VO)"\s*class="ct-langue([^"]*)"/g;
+  let lm;
+  while ((lm = langRe.exec(html)) !== null) {
+    const langCode = lm[1].toLowerCase();
+    availLangs.push(langCode);
+  }
+  if (availLangs.length === 0) {
+    // Fallback: deduce from path
+    if (saisonPath.includes('vostfr')) availLangs.push('vostfr');
+    else if (saisonPath.includes('vf')) availLangs.push('vf');
+  }
+
+  // Parse episodes for the current language
+  const currentLang = saisonPath.split('/').pop();
+  const parsed = parseEpisodesHtml(html);
+  if (!parsed) return { langData: {}, availLangs, currentLang };
+
+  // Build base path (without language) for fetching other languages
+  const basePath = saisonPath.replace(/\/(vostfr|vf\d*|vo)$/, '');
+
+  // Fetch other available languages in parallel
+  const langData = {};
+  langData[currentLang] = parsed;
+
+  const otherLangs = availLangs.filter((l) => l !== currentLang);
+  const fetches = otherLangs.map(async (lang) => {
+    try {
+      const langUrl = `${ANIMESAMA_BASE}/catalogue/${slug}/${basePath}/${lang}`;
+      const langHtml = await animeSamaFetch(langUrl);
+      const langParsed = parseEpisodesHtml(langHtml);
+      if (langParsed) langData[lang] = langParsed;
+    } catch (e) {
+      console.log(`[AnimeSama] Failed to fetch ${lang}: ${e.message}`);
+    }
+  });
+  await Promise.all(fetches);
+
+  return { langData, availLangs, currentLang };
 }
 
 ipcMain.handle('franime-search', async (_e, query) => {

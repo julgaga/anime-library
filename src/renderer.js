@@ -3779,7 +3779,14 @@ function renderAsDetail() {
       } else if (data.error) {
         epsHtml = `<div class="fra-empty" style="padding:8px 12px">${escapeHtml(data.error)}</div>`;
       } else {
-        const epCount = (data.allEps && data.allEps[1]) ? data.allEps[1].length : (data.episodes || []).length;
+        // Find max episode count across all languages
+        const langs = data.availLangs || [data.currentLang || 'vostfr'];
+        let epCount = 0;
+        for (const lang of langs) {
+          const ld = (data.langData || {})[lang];
+          if (ld && ld.allEps && ld.allEps[1]) epCount = Math.max(epCount, ld.allEps[1].length);
+          else if (ld && ld.episodes) epCount = Math.max(epCount, ld.episodes.length);
+        }
         const rows = [];
         for (let i = 0; i < epCount; i++) {
           rows.push(renderAsEp(a.slug, s, idx, i, data));
@@ -3819,33 +3826,42 @@ function asEpKey(slug, saisonPath, epIdx, lang) {
 }
 
 function renderAsEp(slug, saison, saisonIdx, epIdx, data) {
-  const lang = saison.path.includes('vf') ? 'vf' : 'vostfr';
-  const key = asEpKey(slug, saison.path, epIdx, lang);
-  const status = asDownloads.done.has(key) ? 'ok' : asDownloads.current === key ? 'busy' : '';
-  const error = asDownloads.errors.get(key);
+  const langs = data.availLangs || [data.currentLang || 'vostfr'];
+  const langButtons = [];
+  const errors = [];
 
-  const epTitle = '';
-  const lecteurCount = data.lecteurCount || 1;
+  for (const lang of langs) {
+    const ld = (data.langData || {})[lang];
+    if (!ld) continue;
+    const hasEp = ld.allEps && ld.allEps[1] && epIdx < ld.allEps[1].length;
+    if (!hasEp) continue;
 
-  let dlBtn = '';
-  if (status === 'ok') {
-    dlBtn = `<span class="fra-status ok">${icon('check')}</span>`;
-  } else if (status === 'busy') {
-    dlBtn = '<span class="fra-status busy">…</span>';
-  } else if (lecteurCount > 1) {
-    dlBtn = `<button class="fra-lang-btn" data-fraep="${epIdx}" data-frasaison="${saisonIdx}" data-fralang="${lang}">${icon('download')}</button>`;
-  } else {
-    dlBtn = `<button class="fra-lang-btn" data-fraep="${epIdx}" data-frasaison="${saisonIdx}" data-fralang="${lang}" data-lecteur="1">${icon('download')}</button>`;
+    const key = asEpKey(slug, saison.path, epIdx, lang);
+    const status = asDownloads.done.has(key) ? 'ok' : asDownloads.current === key ? 'busy' : '';
+    const error = asDownloads.errors.get(key);
+    if (error) errors.push(error);
+
+    const lecteurCount = ld.lecteurCount || 1;
+    const label = lang.toUpperCase();
+
+    if (status === 'ok') {
+      langButtons.push(`<span class="fra-status ok">${icon('check')} ${label}</span>`);
+    } else if (status === 'busy') {
+      langButtons.push(`<span class="fra-status busy">${label}…</span>`);
+    } else if (lecteurCount > 1) {
+      langButtons.push(`<button class="fra-lang-btn" data-fraep="${epIdx}" data-frasaison="${saisonIdx}" data-fralang="${lang}">${label}</button>`);
+    } else {
+      langButtons.push(`<button class="fra-lang-btn" data-fraep="${epIdx}" data-frasaison="${saisonIdx}" data-fralang="${lang}" data-lecteur="1">${label}</button>`);
+    }
   }
 
-  const errorLine = error ? `<div class="cloud-ep-error">${escapeHtml(error)}</div>` : '';
+  const errorLine = errors.length ? `<div class="cloud-ep-error">${escapeHtml(errors[0])}</div>` : '';
   return `
     <div class="fra-ep">
       <span class="fra-ep-num">EP${String(epIdx + 1).padStart(2, '0')}</span>
-      <span class="fra-ep-title" title="${escapeHtml(epTitle)}">${escapeHtml(epTitle || `Episode ${epIdx + 1}`)}</span>
+      <span class="fra-ep-title">Episode ${epIdx + 1}</span>
       <div class="fra-ep-action">
-        <span class="fra-ep-lang-tag">${lang.toUpperCase()}</span>
-        ${dlBtn}
+        <div class="fra-ep-langs">${langButtons.join('')}</div>
       </div>
     </div>${errorLine ? `<div style="padding:0 12px 4px 44px">${errorLine}</div>` : ''}`;
 }
@@ -3872,27 +3888,28 @@ document.getElementById('franimeDetail').addEventListener('click', async (e) => 
     const lang = langBtn.dataset.fralang;
     const saison = asAnimeCache.saisons[saisonIdx];
     if (!saison) return;
-    const data = asSaisonEps[saison.path];
-    if (!data || data.loading || data.error) return;
+    const saisonData = asSaisonEps[saison.path];
+    if (!saisonData || saisonData.loading || saisonData.error) return;
+    const langEpData = (saisonData.langData || {})[lang];
+    if (!langEpData) return;
 
     if (langBtn.dataset.lecteur) {
-      startAsDownload(asAnimeCache, saison, saisonIdx, epIdx, lang, parseInt(langBtn.dataset.lecteur, 10), data);
+      startAsDownload(asAnimeCache, saison, saisonIdx, epIdx, lang, parseInt(langBtn.dataset.lecteur, 10), langEpData);
     } else {
-      showAsLecteurPicker(langBtn, asAnimeCache, saison, saisonIdx, epIdx, lang, data);
+      showAsLecteurPicker(langBtn, asAnimeCache, saison, saisonIdx, epIdx, lang, langEpData);
     }
   }
 });
 
-function showAsLecteurPicker(anchor, anime, saison, saisonIdx, epIdx, lang, data) {
+function showAsLecteurPicker(anchor, anime, saison, saisonIdx, epIdx, lang, ld) {
   document.querySelectorAll('.fra-lecteur-picker').forEach((el) => el.remove());
 
   const picker = document.createElement('div');
   picker.className = 'fra-lecteur-picker';
-  const infos = data.lecteursInfos || {};
-  const meta = data.meta || {};
-  for (let n = 1; n <= (data.lecteurCount || 1); n++) {
-    const lienRaw = data.allEps && data.allEps[n] ? data.allEps[n][epIdx] : '';
-    // Resolve host name: lien:XXXXX → epsMeta[XXXXX] = ["domain"] → lecteursInfos[domain]
+  const infos = ld.lecteursInfos || {};
+  const meta = ld.meta || {};
+  for (let n = 1; n <= (ld.lecteurCount || 1); n++) {
+    const lienRaw = ld.allEps && ld.allEps[n] ? ld.allEps[n][epIdx] : '';
     const lienId = lienRaw.startsWith('lien:') ? lienRaw.split(':')[1] : '';
     const domains = lienId && meta[lienId] ? meta[lienId] : [];
     const domain = domains[0] || '';
@@ -3911,7 +3928,7 @@ function showAsLecteurPicker(anchor, anime, saison, saisonIdx, epIdx, lang, data
     const item = ev.target.closest('.fra-lecteur-item');
     if (item && !item.disabled) {
       picker.remove();
-      startAsDownload(anime, saison, saisonIdx, epIdx, lang, parseInt(item.dataset.lecteur, 10), data);
+      startAsDownload(anime, saison, saisonIdx, epIdx, lang, parseInt(item.dataset.lecteur, 10), ld);
     }
   });
 
@@ -3925,13 +3942,13 @@ function showAsLecteurPicker(anchor, anime, saison, saisonIdx, epIdx, lang, data
   setTimeout(() => document.addEventListener('click', dismiss, true), 0);
 }
 
-async function startAsDownload(anime, saison, saisonIdx, epIdx, lang, lecteurNum, data) {
+async function startAsDownload(anime, saison, saisonIdx, epIdx, lang, lecteurNum, ld) {
   sfx.click();
   const key = asEpKey(anime.slug, saison.path, epIdx, lang);
   asDownloads.errors.delete(key);
   renderAsDetail();
 
-  const lienRaw = data.allEps && data.allEps[lecteurNum] ? data.allEps[lecteurNum][epIdx] : '';
+  const lienRaw = ld.allEps && ld.allEps[lecteurNum] ? ld.allEps[lecteurNum][epIdx] : '';
   const lienId = lienRaw.startsWith('lien:') ? lienRaw.split(':')[1] : '';
 
   const res = await window.api.franimeStartDownload({
@@ -3940,7 +3957,7 @@ async function startAsDownload(anime, saison, saisonIdx, epIdx, lang, lecteurNum
     epIdx,
     lang,
     lienId,
-    jeton: data.jeton || '',
+    jeton: ld.jeton || '',
     embedUrl: lienRaw.startsWith('http') ? lienRaw : '',
   });
   if (res && !res.ok && res.error) {
