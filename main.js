@@ -2998,7 +2998,16 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   const epUrl = `https://franime.fr/anime/${animeId}?s=${saisonIdx}&e=${epIdx}`;
   console.log(`[FRAnime] OPENING URL: ${epUrl} (animeId=${animeId}, s=${saisonIdx}, e=${epIdx})`);
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
-  win.loadURL(epUrl);
+
+  // Load homepage first to establish cookies/session, then navigate to episode
+  win.loadURL('https://franime.fr/');
+  win.webContents.once('did-finish-load', () => {
+    console.log('[FRAnime] Homepage loaded, waiting for SPA init…');
+    setTimeout(() => {
+      console.log(`[FRAnime] Navigating to episode: ${epUrl}`);
+      win.webContents.executeJavaScript(`window.location.href = '${epUrl}'`);
+    }, 3000);
+  });
   return { ok: true, key: filename, browser: true };
 });
 
