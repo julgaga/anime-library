@@ -3015,84 +3015,76 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     ? (params.lecteurs_vf || []) : (params.lecteurs_vo || []);
   const lecteurName = lecteurs[params.lecteurIdx] || lecteurs[0] || 'uqload';
 
-  // After auth + page load, block homepage redirect and navigate to anime page
+  // Forward console.log from the page to Node console
+  win.webContents.on('console-message', (_e, _level, msg) => {
+    if (msg.startsWith('[FRA')) console.log(`[FRAnime] PAGE: ${msg}`);
+  });
+
+  // After auth + page load, hijack a real Next.js link for SPA navigation
   async function navigateToAnime() {
     if (win.isDestroyed() || downloading) return;
-    console.log(`[FRAnime] Injecting redirect blocker and navigating to anime page…`);
+    console.log(`[FRAnime] Attempting SPA navigation to anime ${animeId}…`);
 
     try {
-      // 1. Inject fetch interceptor to log ALL API calls the SPA makes
-      // 2. Block SPA redirects to /
-      // 3. Navigate to the anime page via SPA
-      await win.webContents.executeJavaScript(`
+      const result = await win.webContents.executeJavaScript(`
         (function() {
-          // Intercept fetch to log API calls
-          const _fetch = window.fetch;
-          window.fetch = function(url, opts) {
-            const u = typeof url === 'string' ? url : url.url || '';
-            if (u.includes('api.franime.fr') || u.includes('/api/')) {
-              console.log('[FRA-FETCH] ' + u);
-            }
-            return _fetch.apply(this, arguments).then(r => {
-              if (u.includes('api.franime.fr') || u.includes('/api/')) {
-                console.log('[FRA-FETCH-RESP] ' + r.status + ' ' + u);
+          // Install fetch interceptor
+          if (!window.__fra_intercepted) {
+            window.__fra_intercepted = true;
+            const _fetch = window.fetch;
+            window.fetch = function(url) {
+              const u = typeof url === 'string' ? url : (url && url.url) || '';
+              if (u.includes('api.franime') || u.includes('/api/')) {
+                console.log('[FRA-FETCH] ' + u.substring(0, 200));
               }
-              return r;
-            });
-          };
+              return _fetch.apply(this, arguments).then(function(r) {
+                if (u.includes('api.franime') || u.includes('/api/')) {
+                  r.clone().text().then(function(body) {
+                    console.log('[FRA-RESP] ' + r.status + ' ' + u.substring(0, 100) + ' → ' + body.substring(0, 200));
+                  }).catch(function(){});
+                }
+                return r;
+              });
+            };
+          }
 
-          // Intercept XMLHttpRequest too
-          const _open = XMLHttpRequest.prototype.open;
-          XMLHttpRequest.prototype.open = function(method, url) {
-            if (typeof url === 'string' && (url.includes('api.franime.fr') || url.includes('/api/'))) {
-              console.log('[FRA-XHR] ' + method + ' ' + url);
-            }
-            return _open.apply(this, arguments);
-          };
+          // Find an existing Next.js Link (anchor with onclick handler) and hijack it
+          var links = document.querySelectorAll('a[href^="/anime/"]');
+          console.log('[FRA] Found ' + links.length + ' anime links in DOM');
 
-          // Block redirects to homepage
-          const _pushState = window.history.pushState;
-          window.history.pushState = function(state, title, url) {
-            const u = typeof url === 'string' ? url : '';
-            if (u === '/' || u === 'https://franime.fr/' || u.endsWith('franime.fr/')) {
-              console.log('[FRA-BLOCK] Blocked redirect to: ' + u);
-              return;
-            }
-            console.log('[FRA-NAV] pushState → ' + u);
-            return _pushState.apply(this, arguments);
-          };
-          const _replaceState = window.history.replaceState;
-          window.history.replaceState = function(state, title, url) {
-            const u = typeof url === 'string' ? url : '';
-            if (u === '/' || u === 'https://franime.fr/' || u.endsWith('franime.fr/')) {
-              console.log('[FRA-BLOCK] Blocked replaceState to: ' + u);
-              return;
-            }
-            console.log('[FRA-NAV] replaceState → ' + u);
-            return _replaceState.apply(this, arguments);
-          };
-          console.log('[FRA] Interceptors installed');
+          if (links.length > 0) {
+            // Hijack the first anime link to point to our anime
+            var link = links[0];
+            var origHref = link.href;
+            link.href = '/anime/${animeId}?s=${saisonIdx}&e=${epIdx}';
+            console.log('[FRA] Hijacked link from ' + origHref + ' to ' + link.href);
+            link.click();
+            // Restore original href after a tick
+            setTimeout(function() { link.href = origHref; }, 500);
+            return 'hijacked-link';
+          }
+
+          // No anime links found — try Next.js router directly
+          // Check various places Next.js exposes the router
+          if (typeof window.__next !== 'undefined' && window.__next.router) {
+            window.__next.router.push('/anime/${animeId}?s=${saisonIdx}&e=${epIdx}');
+            return 'next-router';
+          }
+
+          // Try React fiber to find router
+          var root = document.getElementById('__next');
+          if (root && root._reactRootContainer) {
+            console.log('[FRA] Found React root, trying internal navigation');
+          }
+
+          // Last resort: search for navigation function in React components
+          // Try dispatching popstate after pushState
+          window.history.pushState({}, '', '/anime/${animeId}?s=${saisonIdx}&e=${epIdx}');
+          window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+          return 'popstate';
         })()
       `);
-
-      // Forward console.log from the page to Node console
-      win.webContents.on('console-message', (_e, _level, msg) => {
-        if (msg.startsWith('[FRA')) console.log(`[FRAnime] PAGE: ${msg}`);
-      });
-
-      // Now navigate to the anime page via link click (SPA internal navigation)
-      console.log(`[FRAnime] Clicking link to /anime/${animeId}?s=${saisonIdx}&e=${epIdx}`);
-      await win.webContents.executeJavaScript(`
-        (function() {
-          var a = document.createElement('a');
-          a.href = '/anime/${animeId}?s=${saisonIdx}&e=${epIdx}';
-          a.style.display = 'none';
-          document.body.appendChild(a);
-          a.click();
-          setTimeout(function() { a.remove(); }, 100);
-        })()
-      `);
-
+      console.log(`[FRAnime] Navigation method: ${result}`);
     } catch (e) {
       console.log(`[FRAnime] injection error: ${e.message}`);
     }
