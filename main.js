@@ -3047,9 +3047,77 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   const isLoggedIn = await checkAuth();
   console.log(`[FRAnime] Auth state: ${isLoggedIn ? 'logged in' : 'NOT logged in'}`);
 
+  // After anime page loads, install fetch interceptor and auto-click "Regarder l'épisode"
+  function onAnimePageLoaded() {
+    if (win.isDestroyed() || downloading) return;
+    console.log('[FRAnime] Anime page loaded, injecting interceptor and auto-clicking…');
+
+    win.webContents.executeJavaScript(`
+      (function() {
+        // Intercept fetch to discover lecteur API
+        if (!window.__fra_intercepted) {
+          window.__fra_intercepted = true;
+          var _fetch = window.fetch;
+          window.fetch = function(url) {
+            var u = typeof url === 'string' ? url : (url && url.url) || '';
+            if (u.includes('api.franime') || u.includes('/api/')) {
+              console.log('[FRA-FETCH] ' + u.substring(0, 250));
+            }
+            return _fetch.apply(this, arguments).then(function(r) {
+              if (u.includes('api.franime') || u.includes('/api/')) {
+                r.clone().text().then(function(body) {
+                  console.log('[FRA-RESP] ' + r.status + ' ' + u.substring(0, 100) + ' → ' + body.substring(0, 300));
+                }).catch(function(){});
+              }
+              return r;
+            });
+          };
+        }
+
+        // Try to select the right lecteur from dropdown
+        var selects = document.querySelectorAll('select');
+        console.log('[FRA] Found ' + selects.length + ' select elements');
+        for (var i = 0; i < selects.length; i++) {
+          var opts = selects[i].querySelectorAll('option');
+          console.log('[FRA] Select ' + i + ': ' + opts.length + ' options');
+          for (var j = 0; j < opts.length; j++) {
+            console.log('[FRA]   option[' + j + ']: ' + opts[j].textContent.trim() + ' = ' + opts[j].value);
+            if (opts[j].textContent.toLowerCase().includes('${lecteurName.toLowerCase()}')) {
+              selects[i].value = opts[j].value;
+              selects[i].dispatchEvent(new Event('change', { bubbles: true }));
+              console.log('[FRA] Selected lecteur: ${lecteurName}');
+            }
+          }
+        }
+
+        // Find and click "Regarder l'épisode" button
+        setTimeout(function() {
+          var buttons = document.querySelectorAll('button, a');
+          for (var k = 0; k < buttons.length; k++) {
+            var txt = buttons[k].textContent.toLowerCase().trim();
+            if (txt.includes('regarder')) {
+              console.log('[FRA] Clicking: ' + txt);
+              buttons[k].click();
+              return;
+            }
+          }
+          console.log('[FRA] No "Regarder" button found. Buttons: ' +
+            Array.from(document.querySelectorAll('button')).map(function(b) { return b.textContent.trim().substring(0,30); }).join(', '));
+        }, 1000);
+      })()
+    `).catch(e => console.log(`[FRAnime] inject error: ${e.message}`));
+  }
+
+  // Listen for page loads to inject on the anime page
+  win.webContents.on('did-finish-load', () => {
+    const url = win.webContents.getURL();
+    if (url.includes('/anime/') && url.includes('anime_id=')) {
+      setTimeout(() => onAnimePageLoaded(), 2000);
+    }
+  });
+
   if (isLoggedIn) {
     authOk = true;
-    // Try loading the anime page directly with correct URL format
     console.log(`[FRAnime] Loading anime page directly: ${epUrl}`);
     win.loadURL(epUrl);
   } else {
