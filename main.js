@@ -3017,6 +3017,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   const triedUrls = new Set();
   const MIN_VIDEO_BYTES = 2_000_000;
   const hlsCandidates = [];
+  const tsSegments = [];
   let hlsTimer = null;
 
   function headCheck(url) {
@@ -3059,6 +3060,84 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       });
   }
 
+  function startSegmentPatternDownload(firstSegUrl) {
+    if (downloading) return;
+    downloading = true;
+    sendFranimeEvent({ phase: 'downloading', key: filename, filename, received: 0, total: 0 });
+    const target = path.join(destDir, filename + '.mp4');
+    fs.mkdirSync(destDir, { recursive: true });
+
+    // Extract pattern: "seg-1-v1-a1.ts" → prefix="seg-", suffix="-v1-a1.ts?params"
+    const parsed = new URL(firstSegUrl);
+    const pathPart = parsed.pathname;
+    const segMatch = pathPart.match(/(.*\/seg-)(\d+)(-[^/]+\.ts)$/i);
+    if (!segMatch) {
+      console.log(`[FRAnime] Cannot extract segment pattern from: ${firstSegUrl}`);
+      downloading = false;
+      sendFranimeEvent({ phase: 'retry', key: filename, error: 'Cannot extract segment pattern' });
+      return;
+    }
+    const basePath = segMatch[1];
+    const suffix = segMatch[3];
+    const baseUrl = `${parsed.protocol}//${parsed.host}${basePath}`;
+    const queryStr = parsed.search || '';
+    console.log(`[FRAnime] >>> SEGMENT PATTERN: ${baseUrl}{N}${suffix}${queryStr ? '?...' : ''}`);
+    console.log(`[FRAnime] >>> TARGET: ${target}`);
+
+    (async () => {
+      const partPath = target + '.part.ts';
+      const ws = fs.createWriteStream(partPath);
+      let totalBytes = 0;
+      let segNum = 1;
+      let consecutiveErrors = 0;
+
+      while (consecutiveErrors < 3) {
+        const segUrl = `${baseUrl}${segNum}${suffix}${queryStr}`;
+        try {
+          const bytes = await hlsDownloadSegment(segUrl, ws);
+          if (bytes === 0) { consecutiveErrors++; continue; }
+          totalBytes += bytes;
+          consecutiveErrors = 0;
+          sendFranimeEvent({ phase: 'progress', key: filename, received: segNum, total: 0, totalBytes });
+          if (segNum % 20 === 0) console.log(`[FRAnime] SEG: ${segNum} segments (${Math.round(totalBytes / 1048576)} MB)`);
+        } catch (e) {
+          if (e.message.includes('404') || e.message.includes('403')) {
+            console.log(`[FRAnime] SEG: segment ${segNum} → ${e.message} — end of stream`);
+            break;
+          }
+          consecutiveErrors++;
+          console.log(`[FRAnime] SEG: segment ${segNum} error: ${e.message} (${consecutiveErrors}/3)`);
+          if (consecutiveErrors >= 3) break;
+        }
+        segNum++;
+      }
+
+      await new Promise((r) => ws.end(r));
+      const downloaded = segNum - 1;
+      console.log(`[FRAnime] SEG: ${downloaded} segments downloaded (${Math.round(totalBytes / 1048576)} MB)`);
+
+      if (totalBytes < 500000) {
+        try { fs.unlinkSync(partPath); } catch {}
+        throw new Error(`Too small (${totalBytes} bytes) — download failed`);
+      }
+
+      fs.renameSync(partPath, target);
+    })()
+    .then(async () => {
+      console.log(`[FRAnime] DONE → ${target}`);
+      sendFranimeEvent({ phase: 'done', key: filename, filename });
+      try { win.close(); } catch {}
+      franimeBrowserWin = null;
+      const d = await rescanAll(loadData());
+      sendFranimeEvent({ phase: 'idle', completed: 1, data: d });
+    })
+    .catch((e) => {
+      console.log(`[FRAnime] FAIL: ${e.message}`);
+      downloading = false;
+      sendFranimeEvent({ phase: 'retry', key: filename, error: e.message });
+    });
+  }
+
   async function tryCapture(videoUrl, resourceType) {
     if (triedUrls.has(videoUrl)) return;
     triedUrls.add(videoUrl);
@@ -3067,19 +3146,30 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     const knownHost = isKnownVideoHost(videoUrl);
     const isHls = /\.m3u8(\?|$)/i.test(videoUrl) || /\/hls\//i.test(videoUrl);
 
-    // HLS candidates can accumulate even while other processing happens
-    if (knownHost && isHls) {
-      hlsCandidates.push(videoUrl);
-      console.log(`[FRAnime] ★ HLS candidate #${hlsCandidates.length} | ${host} | ${videoUrl.substring(0, 150)}`);
+    // Collect HLS m3u8 and .ts segments from known hosts (accumulate even during download)
+    const isTsSegment = knownHost && /seg-\d+[^/]*\.ts(\?|$)/i.test(videoUrl);
+    if (knownHost && (isHls || isTsSegment)) {
+      if (isTsSegment) {
+        tsSegments.push(videoUrl);
+        console.log(`[FRAnime] ★ TS segment #${tsSegments.length} | ${host} | ${videoUrl.substring(0, 150)}`);
+      } else {
+        hlsCandidates.push(videoUrl);
+        console.log(`[FRAnime] ★ HLS candidate #${hlsCandidates.length} | ${host} | ${videoUrl.substring(0, 150)}`);
+      }
       if (hlsTimer) clearTimeout(hlsTimer);
       hlsTimer = setTimeout(() => {
         if (downloading) return;
-        // Prefer variant playlist (index-v1-a1) over master, prefer non-.urlset paths
-        const best = hlsCandidates.find((u) => /index-v\d/i.test(u))
-          || hlsCandidates.find((u) => !/master\.m3u8/i.test(u) && !/\.urlset\//i.test(u))
-          || hlsCandidates[hlsCandidates.length - 1];
-        console.log(`[FRAnime] HLS: picked best from ${hlsCandidates.length} candidates → ${best.substring(0, 150)}`);
-        startDownload(best);
+        if (tsSegments.length > 0) {
+          // We have real .ts segments — download by pattern (much more reliable)
+          console.log(`[FRAnime] HLS: ${tsSegments.length} .ts segments seen — using pattern download`);
+          startSegmentPatternDownload(tsSegments[0]);
+        } else if (hlsCandidates.length > 0) {
+          const best = hlsCandidates.find((u) => /index-v\d/i.test(u))
+            || hlsCandidates.find((u) => !/master\.m3u8/i.test(u) && !/\.urlset\//i.test(u))
+            || hlsCandidates[hlsCandidates.length - 1];
+          console.log(`[FRAnime] HLS: picked best m3u8 from ${hlsCandidates.length} candidates → ${best.substring(0, 150)}`);
+          startDownload(best);
+        }
       }, 4000);
       return;
     }
@@ -3133,10 +3223,10 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
     if (details.resourceType === 'mainFrame') return cb({});
 
-    // Let HLS URLs from known hosts through even during download (for candidate collection)
+    // Let HLS/TS URLs from known hosts through even during download (for candidate collection)
     const knownHost = isKnownVideoHost(details.url);
-    const isHlsUrl = /\.m3u8(\?|$)/i.test(details.url) || /\/hls\//i.test(details.url);
-    if (downloading && !(knownHost && isHlsUrl)) return cb({});
+    const isHlsOrTs = /\.m3u8(\?|$)|\/hls\/|seg-\d+[^/]*\.ts(\?|$)/i.test(details.url);
+    if (downloading && !(knownHost && isHlsOrTs)) return cb({});
 
     // Log API calls to understand SPA behavior
     if (details.url.includes('api.franime.fr') || details.url.includes('/api/')) {

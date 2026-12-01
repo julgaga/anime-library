@@ -3944,8 +3944,10 @@ function renderFranimeDownloads() {
       cls = 'active';
     } else if (dl.phase === 'downloading') {
       iconName = 'download';
-      if (dl.totalBytes) {
+      if (dl.totalBytes && dl.total) {
         meta = `Segment ${dl.received}/${dl.total} — ${Math.round(dl.totalBytes / 1048576)} Mo — ${pct} %`;
+      } else if (dl.totalBytes) {
+        meta = `Segment ${dl.received} — ${Math.round(dl.totalBytes / 1048576)} Mo`;
       } else if (dl.total) {
         meta = `${formatBytes(dl.received)} / ${formatBytes(dl.total)} — ${pct} %`;
       } else {
