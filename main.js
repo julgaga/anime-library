@@ -2874,6 +2874,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     webPreferences: {
       session: fraSession,
       nodeIntegration: false, contextIsolation: true,
+      sandbox: false, webSecurity: false,
     },
   });
   franimeBrowserWin = win;
@@ -2909,7 +2910,8 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     sendFranimeEvent({ phase: 'downloading', key: filename, filename, received: 0, total: 0 });
     const ext = /\.webm/i.test(videoUrl) ? '.webm' : '.mp4';
     const target = path.join(destDir, filename + ext);
-    console.log(`[FRAnime] >>> DOWNLOADING ${videoUrl.substring(0, 100)}`);
+    fs.mkdirSync(destDir, { recursive: true });
+    console.log(`[FRAnime] >>> DOWNLOADING ${videoUrl.substring(0, 100)} → ${target}`);
 
     franimeDownloadFile(videoUrl, target, filename)
       .then(async () => {
