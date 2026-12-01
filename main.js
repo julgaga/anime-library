@@ -2872,6 +2872,13 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   });
   franimeBrowserWin = win;
 
+  win.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+
+  win.webContents.on('did-navigate', (_e, url) => console.log(`[FRAnime] NAV → ${url}`));
+  win.webContents.on('did-navigate-in-page', (_e, url) => console.log(`[FRAnime] SPA-NAV → ${url}`));
+  win.webContents.on('did-fail-load', (_e, code, desc, url) => console.log(`[FRAnime] FAIL-LOAD ${code} ${desc} → ${url}`));
+  win.webContents.on('did-finish-load', () => console.log(`[FRAnime] LOADED → ${win.webContents.getURL()}`));
+
   let downloading = false;
   const triedUrls = new Set();
   const MIN_VIDEO_BYTES = 2_000_000;
@@ -2970,6 +2977,11 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     const isMedia = details.resourceType === 'media';
     const isVideo = isVideoFileUrl(details.url);
     const knownHost = isKnownVideoHost(details.url);
+
+    if (details.resourceType === 'subFrame') {
+      console.log(`[FRAnime] IFRAME → ${details.url.substring(0, 150)}`);
+    }
+
     if (!isMedia && !isVideo && !knownHost) return cb({});
 
     tryCapture(details.url, details.resourceType);
@@ -2984,6 +2996,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   });
 
   const epUrl = `https://franime.fr/anime/${animeId}?s=${saisonIdx}&e=${epIdx}`;
+  console.log(`[FRAnime] OPENING URL: ${epUrl} (animeId=${animeId}, s=${saisonIdx}, e=${epIdx})`);
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
   win.loadURL(epUrl);
   return { ok: true, key: filename, browser: true };
