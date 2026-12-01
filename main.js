@@ -2831,12 +2831,23 @@ async function franimeDownloadHlsNative(m3u8Url, target, key) {
   const dir = path.dirname(target);
   fs.mkdirSync(dir, { recursive: true });
 
-  const baseUrl = m3u8Url.substring(0, m3u8Url.lastIndexOf('/') + 1);
-  const resolveUrl = (u) => u.startsWith('http') ? u : baseUrl + u;
+  // Extract auth token from master URL to propagate to variant/segment URLs
+  const masterParsed = new URL(m3u8Url);
+  const masterToken = masterParsed.search; // ?t=...&s=...
 
+  function resolveHlsUrl(relative, base) {
+    if (relative.startsWith('http')) return relative;
+    const resolved = new URL(relative, base).href;
+    // Propagate auth token if the resolved URL has no query params and master had some
+    if (masterToken && !resolved.includes('?')) return resolved + masterToken;
+    return resolved;
+  }
+
+  console.log(`[FRAnime] HLS: fetching master → ${m3u8Url.substring(0, 120)}`);
   const masterBuf = await hlsFetch(m3u8Url);
   const masterText = masterBuf.toString('utf8');
   const lines = masterText.split('\n').map((l) => l.trim());
+  console.log(`[FRAnime] HLS: master content (${lines.length} lines):\n${masterText.substring(0, 500)}`);
 
   let playlistUrl = m3u8Url;
   if (masterText.includes('#EXT-X-STREAM-INF')) {
@@ -2849,28 +2860,30 @@ async function franimeDownloadHlsNative(m3u8Url, target, key) {
       }
     }
     if (bestUri) {
-      playlistUrl = resolveUrl(bestUri);
-      console.log(`[FRAnime] HLS: best variant ${bestBw} bps → ${playlistUrl.substring(0, 100)}`);
+      playlistUrl = resolveHlsUrl(bestUri, m3u8Url);
+      console.log(`[FRAnime] HLS: best variant ${bestBw} bps → ${playlistUrl.substring(0, 150)}`);
     }
   }
 
   let playlistText = masterText;
   if (playlistUrl !== m3u8Url) {
+    console.log(`[FRAnime] HLS: fetching variant playlist…`);
     const plBuf = await hlsFetch(playlistUrl);
     playlistText = plBuf.toString('utf8');
+    console.log(`[FRAnime] HLS: variant content (${playlistText.split('\n').length} lines):\n${playlistText.substring(0, 500)}`);
   }
 
-  const plBase = playlistUrl.substring(0, playlistUrl.lastIndexOf('/') + 1);
   const plLines = playlistText.split('\n').map((l) => l.trim());
   const segments = [];
   for (const line of plLines) {
     if (line && !line.startsWith('#')) {
-      segments.push(line.startsWith('http') ? line : plBase + line);
+      segments.push(resolveHlsUrl(line, playlistUrl));
     }
   }
 
   if (segments.length === 0) throw new Error('No segments found in HLS playlist');
   console.log(`[FRAnime] HLS: ${segments.length} segments to download`);
+  console.log(`[FRAnime] HLS: first segment → ${segments[0].substring(0, 150)}`);
 
   const partPath = target + '.part.ts';
   const ws = fs.createWriteStream(partPath);
@@ -2880,11 +2893,16 @@ async function franimeDownloadHlsNative(m3u8Url, target, key) {
     const bytes = await hlsDownloadSegment(segments[i], ws);
     totalBytes += bytes;
     sendFranimeEvent({ phase: 'progress', key, received: i + 1, total: segments.length, totalBytes });
-    if ((i + 1) % 10 === 0) console.log(`[FRAnime] HLS: ${i + 1}/${segments.length} segments (${Math.round(totalBytes / 1048576)} MB)`);
+    if ((i + 1) % 10 === 0 || i === 0) console.log(`[FRAnime] HLS: ${i + 1}/${segments.length} segments (${Math.round(totalBytes / 1048576)} MB)`);
   }
 
   await new Promise((r) => ws.end(r));
   console.log(`[FRAnime] HLS: all ${segments.length} segments downloaded (${Math.round(totalBytes / 1048576)} MB)`);
+
+  if (totalBytes < 500000) {
+    try { fs.unlinkSync(partPath); } catch {}
+    throw new Error(`HLS download too small (${totalBytes} bytes) — probably not a video`);
+  }
 
   const tsTarget = target.replace(/\.mp4$/i, '.ts');
   fs.renameSync(partPath, tsTarget);
