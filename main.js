@@ -2721,30 +2721,26 @@ function getFranimeSession() {
   return session.fromPartition('persist:franime');
 }
 
-const FRANIME_VIDEO_PATTERNS = [
-  /\.mp4(\?|$)/i, /\.m3u8(\?|$)/i, /\.webm(\?|$)/i, /\.mkv(\?|$)/i,
-  /\/hls\//i, /master\.m3u8/i, /index\.m3u8/i,
-  /mediadelivery/i,
-];
 const FRANIME_VIDEO_HOSTS = [
   /uqload\./i, /vidmoly\./i, /sendvid\./i, /filemoon\./i, /sibnet\./i,
   /voe\.sx/i, /streamtape\./i, /doodstream\./i, /mp4upload\./i,
   /mixdrop\./i, /upstream\./i, /streamlare\./i, /netu\./i,
+  /gounlimited\./i, /supervideo\./i, /vidoza\./i, /yourupload\./i,
+  /myvi\./i, /okru\./i, /ok\.ru/i, /dailymotion\./i,
+  /bunnycdn\./i, /b-cdn\./i, /cdnlayer\./i,
 ];
-const FRANIME_IGNORE_EXT = /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|json|html|htm|php|xml)(\?|$)/i;
+const FRANIME_IGNORE_EXT = /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|json|html?|php|xml)(\?|$)/i;
 
-function looksLikeVideoUrl(url, resourceType) {
-  if (FRANIME_IGNORE_EXT.test(url)) return false;
-  if (resourceType === 'media') return true;
-  if (FRANIME_VIDEO_PATTERNS.some((p) => p.test(url))) return true;
+function isKnownVideoHost(url) {
   try {
     const host = new URL(url).hostname;
-    if (FRANIME_VIDEO_HOSTS.some((p) => p.test(host))) {
-      if (/\/e\/|\/embed\/|\/player|\/v\/|\/d\/|\/f\//i.test(url)) return false;
-      return true;
-    }
-  } catch {}
-  return false;
+    return FRANIME_VIDEO_HOSTS.some((p) => p.test(host));
+  } catch { return false; }
+}
+
+function isVideoFileUrl(url) {
+  if (FRANIME_IGNORE_EXT.test(url)) return false;
+  return /\.mp4(\?|$)|\.m3u8(\?|$)|\.webm(\?|$)|\.mkv(\?|$)|\/hls\/|master\.m3u8|index\.m3u8|mediadelivery/i.test(url);
 }
 
 function findFfmpeg() {
@@ -2819,9 +2815,9 @@ async function franimeDownloadFile(videoUrl, target, key) {
       });
       res.on('end', () => {
         ws.end(() => {
-          if (received < 50000) {
+          if (received < 500000) {
             try { fs.unlinkSync(partPath); } catch {}
-            reject(new Error('Fichier trop petit — probablement pas une vidéo'));
+            reject(new Error('Fichier trop petit (< 500 KB) — probablement pas une vidéo'));
             return;
           }
           fs.renameSync(partPath, target);
@@ -2878,8 +2874,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
   let downloading = false;
   const triedUrls = new Set();
-  const AD_DOMAINS = /doubleclick|googlesyndication|googleadservices|adnxs|adsrvr|facebook\.com|analytics|tracker|popads|popcash|propellerads|adserver|syndication|advertising|clicktrack/i;
-  const MIN_VIDEO_BYTES = 1_000_000;
+  const MIN_VIDEO_BYTES = 2_000_000;
 
   function headCheck(url) {
     return new Promise((resolve) => {
@@ -2896,39 +2891,16 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     });
   }
 
-  async function tryCapture(videoUrl, resourceType) {
-    if (downloading || triedUrls.has(videoUrl)) return;
-    triedUrls.add(videoUrl);
-
-    const host = (() => { try { return new URL(videoUrl).hostname; } catch { return '?'; } })();
-    const isHls = /\.m3u8(\?|$)/i.test(videoUrl) || /\/hls\//i.test(videoUrl);
-
-    console.log(`[FRAnime] candidate: ${resourceType} | ${host} | ${videoUrl.substring(0, 120)}`);
-
-    if (!isHls) {
-      const head = await headCheck(videoUrl);
-      const sizeKB = Math.round(head.len / 1024);
-      console.log(`[FRAnime]   HEAD → ${head.status} | ${sizeKB} KB | ${head.ct || 'no-ct'}`);
-      if (head.status >= 300 && head.status < 400 && head.location) {
-        console.log(`[FRAnime]   redirect → ${head.location.substring(0, 120)}`);
-        return tryCapture(head.location, 'redirect');
-      }
-      if (head.ct.includes('text/html')) { console.log('[FRAnime]   SKIP (html)'); return; }
-      if (head.len > 0 && head.len < MIN_VIDEO_BYTES) { console.log(`[FRAnime]   SKIP (${sizeKB} KB < 1 MB = pub)`); return; }
-    } else {
-      console.log('[FRAnime]   HLS stream — ffmpeg');
-    }
-
-    console.log('[FRAnime]   >>> DOWNLOADING');
+  function startDownload(videoUrl) {
     downloading = true;
     sendFranimeEvent({ phase: 'downloading', key: filename, filename, received: 0, total: 0 });
-
     const ext = /\.webm/i.test(videoUrl) ? '.webm' : '.mp4';
     const target = path.join(destDir, filename + ext);
+    console.log(`[FRAnime] >>> DOWNLOADING ${videoUrl.substring(0, 100)}`);
 
     franimeDownloadFile(videoUrl, target, filename)
       .then(async () => {
-        console.log(`[FRAnime]   DONE → ${target}`);
+        console.log(`[FRAnime] DONE → ${target}`);
         sendFranimeEvent({ phase: 'done', key: filename, filename });
         try { win.close(); } catch {}
         franimeBrowserWin = null;
@@ -2936,19 +2908,69 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
         sendFranimeEvent({ phase: 'idle', completed: 1, data: d });
       })
       .catch((e) => {
-        console.log(`[FRAnime]   FAIL: ${e.message} — retrying…`);
+        console.log(`[FRAnime] FAIL: ${e.message}`);
         downloading = false;
         sendFranimeEvent({ phase: 'retry', key: filename, error: e.message });
       });
   }
 
+  async function tryCapture(videoUrl, resourceType) {
+    if (downloading || triedUrls.has(videoUrl)) return;
+    triedUrls.add(videoUrl);
+
+    const host = (() => { try { return new URL(videoUrl).hostname; } catch { return '?'; } })();
+    const knownHost = isKnownVideoHost(videoUrl);
+    const isHls = /\.m3u8(\?|$)/i.test(videoUrl) || /\/hls\//i.test(videoUrl);
+
+    console.log(`[FRAnime] ${knownHost ? '★' : '·'} ${resourceType} | ${host} | ${videoUrl.substring(0, 120)}`);
+
+    if (knownHost) {
+      if (/\/e\/|\/embed\/|\/player|\/v\/|\/d\/|\/f\//i.test(videoUrl)) {
+        console.log('[FRAnime]   SKIP (embed page, not video file)');
+        return;
+      }
+      if (isHls) {
+        console.log('[FRAnime]   HLS from known host → ffmpeg');
+        startDownload(videoUrl);
+        return;
+      }
+      const head = await headCheck(videoUrl);
+      console.log(`[FRAnime]   HEAD → ${head.status} | ${Math.round(head.len / 1024)} KB | ${head.ct || 'no-ct'}`);
+      if (head.status >= 300 && head.status < 400 && head.location) {
+        return tryCapture(head.location, 'redirect');
+      }
+      if (head.ct.includes('text/html')) { console.log('[FRAnime]   SKIP (html)'); return; }
+      if (head.len > 0 && head.len < MIN_VIDEO_BYTES) { console.log('[FRAnime]   SKIP (too small for known host)'); return; }
+      startDownload(videoUrl);
+      return;
+    }
+
+    if (resourceType !== 'media') return;
+
+    if (isHls) {
+      console.log('[FRAnime]   HLS from unknown host → checking…');
+      startDownload(videoUrl);
+      return;
+    }
+
+    const head = await headCheck(videoUrl);
+    console.log(`[FRAnime]   HEAD → ${head.status} | ${Math.round(head.len / 1024)} KB | ${head.ct || 'no-ct'}`);
+    if (head.status >= 300 && head.status < 400 && head.location) {
+      return tryCapture(head.location, 'redirect');
+    }
+    if (head.ct.includes('text/html')) { console.log('[FRAnime]   SKIP (html)'); return; }
+    if (head.len > 0 && head.len < MIN_VIDEO_BYTES) { console.log(`[FRAnime]   SKIP (${Math.round(head.len/1024)} KB < 2 MB = pub)`); return; }
+    if (head.len === 0) { console.log('[FRAnime]   SKIP (unknown size from unknown host)'); return; }
+    startDownload(videoUrl);
+  }
+
   fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
     if (downloading || details.resourceType === 'mainFrame') return cb({});
-    if (AD_DOMAINS.test(details.url)) return cb({});
 
     const isMedia = details.resourceType === 'media';
-    const isVideoUrl = looksLikeVideoUrl(details.url, details.resourceType);
-    if (!isMedia && !isVideoUrl) return cb({});
+    const isVideo = isVideoFileUrl(details.url);
+    const knownHost = isKnownVideoHost(details.url);
+    if (!isMedia && !isVideo && !knownHost) return cb({});
 
     tryCapture(details.url, details.resourceType);
     cb({});
