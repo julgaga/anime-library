@@ -3004,16 +3004,69 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   console.log(`[FRAnime] OPENING URL: ${epUrl} (animeId=${animeId}, s=${saisonIdx}, e=${epIdx})`);
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
 
-  // Check if already logged into franime.fr (persistent session)
+  // Check if logged into franime.fr (persistent session)
   function checkAuth() {
-    return new Promise((resolve) => {
-      const https = require('https');
-      const cookies = fraSession.cookies;
-      cookies.get({ domain: 'franime.fr' }).then((cks) => {
-        const hasToken = cks.some((c) => c.name === 'token' || c.name === 'session' || c.name === 'next-auth' || c.name.includes('auth'));
-        resolve(hasToken);
-      }).catch(() => resolve(false));
-    });
+    return fraSession.cookies.get({ domain: 'franime.fr' })
+      .then((cks) => cks.some((c) => c.name.includes('auth') || c.name === 'token' || c.name === 'session'))
+      .catch(() => false);
+  }
+
+  const lecteurs = lang === 'vf'
+    ? (params.lecteurs_vf || []) : (params.lecteurs_vo || []);
+  const lecteurName = lecteurs[params.lecteurIdx] || lecteurs[0] || 'uqload';
+
+  // After auth + page load, try to get lecteur embed URL via API from page context
+  async function tryGetLecteur() {
+    if (win.isDestroyed() || downloading) return;
+    console.log(`[FRAnime] Trying to get lecteur URL for: anime=${animeId} s=${saisonIdx} e=${epIdx} lang=${lang} lecteur=${lecteurName}`);
+
+    try {
+      const result = await win.webContents.executeJavaScript(`
+        (async function() {
+          // Try different API endpoint patterns
+          const endpoints = [
+            'https://api.franime.fr/api/anime/' + ${animeId} + '/lecteur?s=' + ${saisonIdx} + '&e=' + ${epIdx} + '&lang=${lang}&lecteur=${lecteurName}',
+            'https://api.franime.fr/api/anime/' + ${animeId} + '?s=' + ${saisonIdx} + '&e=' + ${epIdx},
+            'https://api.franime.fr/api/lecteur/' + ${animeId} + '/' + ${saisonIdx} + '/' + ${epIdx} + '/${lang}/${lecteurName}',
+            'https://api.franime.fr/api/anime/' + ${animeId} + '/saison/' + ${saisonIdx} + '/episode/' + ${epIdx} + '/lecteur/${lecteurName}',
+            'https://api.franime.fr/api/anime/' + ${animeId} + '/lecteur/${lecteurName}?s=' + ${saisonIdx} + '&e=' + ${epIdx} + '&lang=${lang}',
+          ];
+          const results = [];
+          for (const url of endpoints) {
+            try {
+              const r = await fetch(url, { credentials: 'include' });
+              const text = await r.text();
+              results.push({ url: url.replace('https://api.franime.fr/api/', ''), status: r.status, body: text.substring(0, 300) });
+            } catch(e) {
+              results.push({ url: url.replace('https://api.franime.fr/api/', ''), status: 0, body: e.message });
+            }
+          }
+          return JSON.stringify(results);
+        })()
+      `);
+      const parsed = JSON.parse(result);
+      for (const r of parsed) {
+        console.log(`[FRAnime] API-PROBE ${r.status} ${r.url} → ${r.body.substring(0, 150)}`);
+      }
+
+      // Look for embed URL in successful responses
+      for (const r of parsed) {
+        if (r.status === 200 && r.body) {
+          try {
+            const data = JSON.parse(r.body);
+            const embedUrl = data.url || data.embed || data.lecteur || data.player || data.src;
+            if (embedUrl && typeof embedUrl === 'string' && embedUrl.startsWith('http')) {
+              console.log(`[FRAnime] Found lecteur embed URL: ${embedUrl}`);
+              win.loadURL(embedUrl);
+              return;
+            }
+          } catch {}
+        }
+      }
+      console.log('[FRAnime] No embed URL found — user must navigate manually');
+    } catch (e) {
+      console.log(`[FRAnime] executeJavaScript error: ${e.message}`);
+    }
   }
 
   // Monitor auth API responses to detect successful login
@@ -3022,26 +3075,23 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     console.log(`[FRAnime] AUTH-RESP ${details.statusCode}`);
     if (details.statusCode === 200 && !authOk && !downloading) {
       authOk = true;
-      console.log(`[FRAnime] Auth OK! Navigating to episode…`);
-      setTimeout(() => {
-        if (win && !win.isDestroyed()) {
-          win.loadURL(epUrl);
-        }
-      }, 1500);
+      console.log('[FRAnime] Auth OK! Probing lecteur API…');
+      setTimeout(() => tryGetLecteur(), 2000);
     }
   });
 
-  // Start: load login page or anime page depending on auth state
+  // Start
   const isLoggedIn = await checkAuth();
   console.log(`[FRAnime] Auth state: ${isLoggedIn ? 'logged in' : 'NOT logged in'}`);
 
   if (isLoggedIn) {
-    // Already logged in, go directly to episode
     authOk = true;
-    win.loadURL(epUrl);
+    win.loadURL('https://franime.fr/');
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(() => tryGetLecteur(), 2000);
+    });
   } else {
-    // Need to login first — show login page
-    console.log('[FRAnime] Opening login page — user must log in to franime.fr');
+    console.log('[FRAnime] Opening login page');
     sendFranimeEvent({ phase: 'browser', key: filename, filename, needsLogin: true });
     win.loadURL('https://franime.fr/login');
   }

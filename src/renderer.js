@@ -3911,6 +3911,8 @@ async function startFranimeDownload(anime, saison, ep, lang, lecteurIdx) {
     epIdx: ep.index,
     lang,
     lecteurIdx,
+    lecteurs_vo: ep.vo || [],
+    lecteurs_vf: ep.vf || [],
     animeTitle: anime.title || anime.titleO,
     saisonTitle: saison.title || `S${String(saison.index + 1).padStart(2, '0')}`,
   });
