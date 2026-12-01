@@ -2906,6 +2906,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   }
 
   function startDownload(videoUrl) {
+    if (downloading) return;
     downloading = true;
     sendFranimeEvent({ phase: 'downloading', key: filename, filename, received: 0, total: 0 });
     const ext = /\.webm/i.test(videoUrl) ? '.webm' : '.mp4';
@@ -2940,21 +2941,27 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     console.log(`[FRAnime] ${knownHost ? '★' : '·'} ${resourceType} | ${host} | ${videoUrl.substring(0, 120)}`);
 
     if (knownHost) {
+      if (FRANIME_IGNORE_EXT.test(videoUrl)) {
+        console.log('[FRAnime]   SKIP (non-video extension from known host)');
+        return;
+      }
       if (/\/e\/|\/embed\/|\/player|\/v\/|\/d\/|\/f\//i.test(videoUrl)) {
         console.log('[FRAnime]   SKIP (embed page, not video file)');
         return;
       }
       if (isHls) {
         console.log('[FRAnime]   HLS from known host → ffmpeg');
-        startDownload(videoUrl);
+        if (!downloading) startDownload(videoUrl);
         return;
       }
       const head = await headCheck(videoUrl);
+      if (downloading) return;
       console.log(`[FRAnime]   HEAD → ${head.status} | ${Math.round(head.len / 1024)} KB | ${head.ct || 'no-ct'}`);
       if (head.status >= 300 && head.status < 400 && head.location) {
         return tryCapture(head.location, 'redirect');
       }
       if (head.ct.includes('text/html')) { console.log('[FRAnime]   SKIP (html)'); return; }
+      if (head.ct.includes('text/css') || head.ct.includes('javascript')) { console.log('[FRAnime]   SKIP (css/js content-type)'); return; }
       if (head.len > 0 && head.len < MIN_VIDEO_BYTES) { console.log('[FRAnime]   SKIP (too small for known host)'); return; }
       startDownload(videoUrl);
       return;
@@ -2964,11 +2971,12 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
     if (isHls) {
       console.log('[FRAnime]   HLS from unknown host → checking…');
-      startDownload(videoUrl);
+      if (!downloading) startDownload(videoUrl);
       return;
     }
 
     const head = await headCheck(videoUrl);
+    if (downloading) return;
     console.log(`[FRAnime]   HEAD → ${head.status} | ${Math.round(head.len / 1024)} KB | ${head.ct || 'no-ct'}`);
     if (head.status >= 300 && head.status < 400 && head.location) {
       return tryCapture(head.location, 'redirect');
@@ -2993,6 +3001,13 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
     if (details.resourceType === 'subFrame') {
       console.log(`[FRAnime] IFRAME → ${details.url.substring(0, 150)}`);
+    }
+
+    // For known video hosts: skip non-video resource types and non-video extensions
+    if (knownHost && !isMedia && !isVideo) {
+      const skipTypes = ['stylesheet', 'script', 'image', 'font', 'ping', 'preflight', 'subFrame'];
+      if (skipTypes.includes(details.resourceType)) return cb({});
+      if (FRANIME_IGNORE_EXT.test(details.url)) return cb({});
     }
 
     if (!isMedia && !isVideo && !knownHost) return cb({});
