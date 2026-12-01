@@ -2701,17 +2701,24 @@ async function animeSamaGetAnimeDetail(slug) {
   const html = await animeSamaFetch(`${ANIMESAMA_BASE}/catalogue/${slug}/`);
   // Extract seasons from panneauAnime calls
   const saisons = [];
-  const pRe = /panneauAnime\("([^"]*)",\s*"([^"]*)"\)/g;
+  // Match active panneauAnime calls (not inside comments)
+  // Use negative lookbehind to skip ones preceded by /* or //
+  const pRe = /(?<!\*\s*)(?<!\/\/\s*)panneauAnime\("([^"]*)",\s*"([^"]*)"\)/g;
   let m;
   while ((m = pRe.exec(html)) !== null) {
+    if (m[1] === 'nom' || m[1] === 'url') continue;
     saisons.push({ title: m[1], path: m[2] });
   }
-  // Also check commented out seasons
-  const cRe = /\/\*panneauAnime\("([^"]*)",\s*"([^"]*)"\)\*\//g;
+  // Commented out seasons (explicitly in /* ... */)
+  const cRe = /\/\*\s*panneauAnime\("([^"]*)",\s*"([^"]*)"\)\s*\*\//g;
   while ((m = cRe.exec(html)) !== null) {
+    if (m[1] === 'nom' || m[1] === 'url') continue;
     saisons.push({ title: m[1] + ' (indisponible)', path: m[2], disabled: true });
   }
-  return { slug, saisons };
+  // Extract title from page
+  const titleMatch = html.match(/<h1[^>]*class="oe-titre"[^>]*>([^<]+)<\/h1>/);
+  const title = titleMatch ? titleMatch[1].trim() : slug.replace(/-/g, ' ');
+  return { slug, title, saisons };
 }
 
 async function animeSamaGetEpisodes(slug, saisonPath) {
@@ -2808,6 +2815,13 @@ const ANIMESAMA_VIDEO_HOSTS = [
   /gounlimited\./i, /supervideo\./i, /vidoza\./i, /yourupload\./i,
   /myvi\./i, /okru\./i, /ok\.ru/i, /dailymotion\./i,
   /bunnycdn\./i, /b-cdn\./i, /cdnlayer\./i,
+  /vmpx\./i, /ansembed\./i, /earnvids\./i, /smoothpre\./i, /morencius\./i,
+  /movearnpre\./i, /dingtezuni\./i, /minochinos\./i,
+  /derricknationtop\./i, /shanelocaldog\./i, /jamespatterncamera\./i,
+  /jamesbornmain\./i, /claireguessthousand\./i, /shannoncoldalready\./i,
+  /susanexpectcare\./i, /jeremyparticipantanything\./i, /megankiddifference\./i,
+  /teresapoliticallearn\./i,
+  /vkvideo\./i, /vk\.com/i,
 ];
 const ANIMESAMA_IGNORE_EXT = /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|json|html?|php|xml)(\?|$)/i;
 
@@ -3085,7 +3099,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
   const fraSession = getFranimeSession();
   const win = new BrowserWindow({
-    width: 1000, height: 700, show: true,
+    width: 1000, height: 700, show: false,
     title: `Anime-Sama — ${animeTitle} EP${epNum}`,
     autoHideMenuBar: true,
     webPreferences: {
@@ -3094,6 +3108,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       sandbox: false, webSecurity: false,
     },
   });
+  win.once('ready-to-show', () => win.show());
   franimeBrowserWin = win;
 
   win.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
@@ -3310,6 +3325,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       const head = await headCheck(videoUrl);
       if (downloading) return;
       console.log(`[AnimeSama]   HEAD → ${head.status} | ${Math.round(head.len / 1024)} KB | ${head.ct || 'no-ct'}`);
+      if (head.status === 0) { console.log('[AnimeSama]   SKIP (connection error)'); return; }
       if (head.status >= 300 && head.status < 400 && head.location) {
         return tryCapture(head.location, 'redirect');
       }
@@ -3331,6 +3347,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     const head = await headCheck(videoUrl);
     if (downloading) return;
     console.log(`[AnimeSama]   HEAD → ${head.status} | ${Math.round(head.len / 1024)} KB | ${head.ct || 'no-ct'}`);
+    if (head.status === 0) { console.log('[AnimeSama]   SKIP (connection error)'); return; }
     if (head.status >= 300 && head.status < 400 && head.location) {
       return tryCapture(head.location, 'redirect');
     }
@@ -3383,6 +3400,61 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
   console.log(`[AnimeSama] Loading embed: ${embedUrl}`);
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
+
+  // Auto-click play button after embed loads to trigger HLS segment requests
+  win.webContents.on('did-finish-load', () => {
+    setTimeout(async () => {
+      if (win.isDestroyed() || downloading) return;
+      try {
+        await win.webContents.executeJavaScript(`
+          (function() {
+            // Try common play button selectors
+            var btn = document.querySelector('.jw-icon-display, .vjs-big-play-button, .play-button, [aria-label="Play"], button.play, .plyr__control--overlaid, #play-btn');
+            if (btn) { btn.click(); return 'clicked play button'; }
+            // Try clicking the video element
+            var vid = document.querySelector('video');
+            if (vid) { vid.play().catch(function(){}); return 'called video.play()'; }
+            // Try clicking center of the page (some players use an overlay)
+            var el = document.elementFromPoint(window.innerWidth/2, window.innerHeight/2);
+            if (el) { el.click(); return 'clicked center'; }
+            return 'no play target found';
+          })()
+        `).then((r) => console.log(`[AnimeSama] Auto-play: ${r}`));
+      } catch (e) { console.log(`[AnimeSama] Auto-play error: ${e.message}`); }
+    }, 2000);
+    // Second attempt after 5s in case first click showed an ad
+    setTimeout(async () => {
+      if (win.isDestroyed() || downloading) return;
+      try {
+        await win.webContents.executeJavaScript(`
+          (function() {
+            var vid = document.querySelector('video');
+            if (vid && vid.paused) { vid.play().catch(function(){}); return 'retried video.play()'; }
+            return 'video already playing or not found';
+          })()
+        `).then((r) => console.log(`[AnimeSama] Auto-play retry: ${r}`));
+      } catch (e) {}
+    }, 5000);
+  });
+
+  // Also handle iframes — the embed might load the player in a sub-frame
+  win.webContents.on('did-frame-finish-load', (_e3, isMain) => {
+    if (isMain) return;
+    setTimeout(async () => {
+      if (win.isDestroyed() || downloading) return;
+      try {
+        for (const frame of win.webContents.mainFrame.frames) {
+          await frame.executeJavaScript(`
+            (function() {
+              var vid = document.querySelector('video');
+              if (vid && vid.paused) { vid.play().catch(function(){}); return 'frame: played video'; }
+              return 'frame: no paused video';
+            })()
+          `).then((r) => console.log(`[AnimeSama] Frame auto-play: ${r}`));
+        }
+      } catch (e) {}
+    }, 3000);
+  });
 
   // Load the embed URL directly — no auth needed for anime-sama
   win.loadURL(embedUrl);

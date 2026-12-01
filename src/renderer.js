@@ -3800,7 +3800,7 @@ function renderAsDetail() {
     <button class="fra-back" id="franimeBack">${icon('arrow-left')} Resultats</button>
     <div class="fra-hero">
       <div class="fra-hero-info">
-        <div class="fra-hero-title">${escapeHtml(a.slug.replace(/-/g, ' '))}</div>
+        <div class="fra-hero-title">${escapeHtml(a.title || a.slug.replace(/-/g, ' '))}</div>
       </div>
     </div>
     ${saisons}`;
@@ -3824,7 +3824,7 @@ function renderAsEp(slug, saison, saisonIdx, epIdx, data) {
   const status = asDownloads.done.has(key) ? 'ok' : asDownloads.current === key ? 'busy' : '';
   const error = asDownloads.errors.get(key);
 
-  const epTitle = data.meta && data.meta[epIdx + 1] ? data.meta[epIdx + 1] : '';
+  const epTitle = '';
   const lecteurCount = data.lecteurCount || 1;
 
   let dlBtn = '';
@@ -3889,10 +3889,16 @@ function showAsLecteurPicker(anchor, anime, saison, saisonIdx, epIdx, lang, data
   const picker = document.createElement('div');
   picker.className = 'fra-lecteur-picker';
   const infos = data.lecteursInfos || {};
+  const meta = data.meta || {};
   for (let n = 1; n <= (data.lecteurCount || 1); n++) {
     const lienRaw = data.allEps && data.allEps[n] ? data.allEps[n][epIdx] : '';
-    const hostName = infos[n] ? (infos[n].nom || `Lecteur ${n}`) : `Lecteur ${n}`;
-    const hd = infos[n] && infos[n].hd ? ' HD' : '';
+    // Resolve host name: lien:XXXXX → epsMeta[XXXXX] = ["domain"] → lecteursInfos[domain]
+    const lienId = lienRaw.startsWith('lien:') ? lienRaw.split(':')[1] : '';
+    const domains = lienId && meta[lienId] ? meta[lienId] : [];
+    const domain = domains[0] || '';
+    const info = domain ? infos[domain] : null;
+    const hostName = info ? info.nom : (domain || `Lecteur ${n}`);
+    const hd = info && info.hd ? ' HD' : '';
     const btn = document.createElement('button');
     btn.className = 'fra-lecteur-item';
     btn.dataset.lecteur = n;
@@ -3929,7 +3935,7 @@ async function startAsDownload(anime, saison, saisonIdx, epIdx, lang, lecteurNum
   const lienId = lienRaw.startsWith('lien:') ? lienRaw.split(':')[1] : '';
 
   const res = await window.api.franimeStartDownload({
-    animeTitle: anime.slug.replace(/-/g, ' '),
+    animeTitle: anime.title || anime.slug.replace(/-/g, ' '),
     saisonTitle: saison.title || `S${String(saisonIdx + 1).padStart(2, '0')}`,
     epIdx,
     lang,
