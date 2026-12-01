@@ -3035,11 +3035,8 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     console.log(`[FRAnime] AUTH-RESP ${details.statusCode}`);
     if (details.statusCode === 200 && !authOk && !downloading) {
       authOk = true;
-      console.log(`[FRAnime] Auth OK! Loading anime page: ${epUrl}`);
-      setTimeout(() => {
-        if (win.isDestroyed()) return;
-        win.loadURL(epUrl);
-      }, 1500);
+      console.log('[FRAnime] Auth OK! Calling lecteur API…');
+      setTimeout(() => fetchLecteurAndLoad(), 2000);
     }
   });
 
@@ -3047,79 +3044,42 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   const isLoggedIn = await checkAuth();
   console.log(`[FRAnime] Auth state: ${isLoggedIn ? 'logged in' : 'NOT logged in'}`);
 
-  // After anime page loads, install fetch interceptor and auto-click "Regarder l'épisode"
-  function onAnimePageLoaded() {
+  // After any franime page loads with auth, call the lecteur API directly
+  async function fetchLecteurAndLoad() {
     if (win.isDestroyed() || downloading) return;
-    console.log('[FRAnime] Anime page loaded, injecting interceptor and auto-clicking…');
+    const lecteurIdx = params.lecteurIdx || 0;
+    const apiUrl = `https://api.franime.fr/api/anime/${animeId}/${saisonIdx}/${epIdx}/${lang}/${lecteurIdx}`;
+    console.log(`[FRAnime] Fetching lecteur API: ${apiUrl} (lecteur: ${lecteurName})`);
 
-    win.webContents.executeJavaScript(`
-      (function() {
-        // Intercept fetch to discover lecteur API
-        if (!window.__fra_intercepted) {
-          window.__fra_intercepted = true;
-          var _fetch = window.fetch;
-          window.fetch = function(url) {
-            var u = typeof url === 'string' ? url : (url && url.url) || '';
-            if (u.includes('api.franime') || u.includes('/api/')) {
-              console.log('[FRA-FETCH] ' + u.substring(0, 250));
-            }
-            return _fetch.apply(this, arguments).then(function(r) {
-              if (u.includes('api.franime') || u.includes('/api/')) {
-                r.clone().text().then(function(body) {
-                  console.log('[FRA-RESP] ' + r.status + ' ' + u.substring(0, 100) + ' → ' + body.substring(0, 300));
-                }).catch(function(){});
-              }
-              return r;
-            });
-          };
-        }
+    try {
+      const watchUrl = await win.webContents.executeJavaScript(`
+        fetch('${apiUrl}', { credentials: 'include' })
+          .then(r => r.text())
+          .then(t => t.trim())
+      `);
+      console.log(`[FRAnime] Lecteur API response: ${watchUrl.substring(0, 200)}`);
 
-        // Try to select the right lecteur from dropdown
-        var selects = document.querySelectorAll('select');
-        console.log('[FRA] Found ' + selects.length + ' select elements');
-        for (var i = 0; i < selects.length; i++) {
-          var opts = selects[i].querySelectorAll('option');
-          console.log('[FRA] Select ' + i + ': ' + opts.length + ' options');
-          for (var j = 0; j < opts.length; j++) {
-            console.log('[FRA]   option[' + j + ']: ' + opts[j].textContent.trim() + ' = ' + opts[j].value);
-            if (opts[j].textContent.toLowerCase().includes('${lecteurName.toLowerCase()}')) {
-              selects[i].value = opts[j].value;
-              selects[i].dispatchEvent(new Event('change', { bubbles: true }));
-              console.log('[FRA] Selected lecteur: ${lecteurName}');
-            }
-          }
-        }
-
-        // Find and click "Regarder l'épisode" button
-        setTimeout(function() {
-          var buttons = document.querySelectorAll('button, a');
-          for (var k = 0; k < buttons.length; k++) {
-            var txt = buttons[k].textContent.toLowerCase().trim();
-            if (txt.includes('regarder')) {
-              console.log('[FRA] Clicking: ' + txt);
-              buttons[k].click();
-              return;
-            }
-          }
-          console.log('[FRA] No "Regarder" button found. Buttons: ' +
-            Array.from(document.querySelectorAll('button')).map(function(b) { return b.textContent.trim().substring(0,30); }).join(', '));
-        }, 1000);
-      })()
-    `).catch(e => console.log(`[FRAnime] inject error: ${e.message}`));
-  }
-
-  // Listen for page loads to inject on the anime page
-  win.webContents.on('did-finish-load', () => {
-    const url = win.webContents.getURL();
-    if (url.includes('/anime/') && url.includes('anime_id=')) {
-      setTimeout(() => onAnimePageLoaded(), 2000);
+      if (watchUrl.startsWith('http')) {
+        console.log(`[FRAnime] Loading watch URL: ${watchUrl}`);
+        win.loadURL(watchUrl);
+      } else {
+        console.log(`[FRAnime] Unexpected response, loading anime page for manual navigation`);
+        win.loadURL(epUrl);
+      }
+    } catch (e) {
+      console.log(`[FRAnime] Lecteur fetch error: ${e.message}, loading anime page`);
+      win.loadURL(epUrl);
     }
-  });
+  }
 
   if (isLoggedIn) {
     authOk = true;
-    console.log(`[FRAnime] Loading anime page directly: ${epUrl}`);
-    win.loadURL(epUrl);
+    // Load any franime page to get authenticated context, then call API
+    console.log('[FRAnime] Loading franime.fr to call lecteur API…');
+    win.loadURL('https://franime.fr/');
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(() => fetchLecteurAndLoad(), 2000);
+    });
   } else {
     console.log('[FRAnime] Opening login page');
     sendFranimeEvent({ phase: 'browser', key: filename, filename, needsLogin: true });
