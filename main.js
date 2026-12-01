@@ -3015,57 +3015,86 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     ? (params.lecteurs_vf || []) : (params.lecteurs_vo || []);
   const lecteurName = lecteurs[params.lecteurIdx] || lecteurs[0] || 'uqload';
 
-  // After auth + page load, try to get lecteur embed URL via API from page context
-  async function tryGetLecteur() {
+  // After auth + page load, block homepage redirect and navigate to anime page
+  async function navigateToAnime() {
     if (win.isDestroyed() || downloading) return;
-    console.log(`[FRAnime] Trying to get lecteur URL for: anime=${animeId} s=${saisonIdx} e=${epIdx} lang=${lang} lecteur=${lecteurName}`);
+    console.log(`[FRAnime] Injecting redirect blocker and navigating to anime page…`);
 
     try {
-      const result = await win.webContents.executeJavaScript(`
-        (async function() {
-          // Try different API endpoint patterns
-          const endpoints = [
-            'https://api.franime.fr/api/anime/' + ${animeId} + '/lecteur?s=' + ${saisonIdx} + '&e=' + ${epIdx} + '&lang=${lang}&lecteur=${lecteurName}',
-            'https://api.franime.fr/api/anime/' + ${animeId} + '?s=' + ${saisonIdx} + '&e=' + ${epIdx},
-            'https://api.franime.fr/api/lecteur/' + ${animeId} + '/' + ${saisonIdx} + '/' + ${epIdx} + '/${lang}/${lecteurName}',
-            'https://api.franime.fr/api/anime/' + ${animeId} + '/saison/' + ${saisonIdx} + '/episode/' + ${epIdx} + '/lecteur/${lecteurName}',
-            'https://api.franime.fr/api/anime/' + ${animeId} + '/lecteur/${lecteurName}?s=' + ${saisonIdx} + '&e=' + ${epIdx} + '&lang=${lang}',
-          ];
-          const results = [];
-          for (const url of endpoints) {
-            try {
-              const r = await fetch(url, { credentials: 'include' });
-              const text = await r.text();
-              results.push({ url: url.replace('https://api.franime.fr/api/', ''), status: r.status, body: text.substring(0, 300) });
-            } catch(e) {
-              results.push({ url: url.replace('https://api.franime.fr/api/', ''), status: 0, body: e.message });
+      // 1. Inject fetch interceptor to log ALL API calls the SPA makes
+      // 2. Block SPA redirects to /
+      // 3. Navigate to the anime page via SPA
+      await win.webContents.executeJavaScript(`
+        (function() {
+          // Intercept fetch to log API calls
+          const _fetch = window.fetch;
+          window.fetch = function(url, opts) {
+            const u = typeof url === 'string' ? url : url.url || '';
+            if (u.includes('api.franime.fr') || u.includes('/api/')) {
+              console.log('[FRA-FETCH] ' + u);
             }
-          }
-          return JSON.stringify(results);
-        })()
-      `);
-      const parsed = JSON.parse(result);
-      for (const r of parsed) {
-        console.log(`[FRAnime] API-PROBE ${r.status} ${r.url} → ${r.body.substring(0, 150)}`);
-      }
+            return _fetch.apply(this, arguments).then(r => {
+              if (u.includes('api.franime.fr') || u.includes('/api/')) {
+                console.log('[FRA-FETCH-RESP] ' + r.status + ' ' + u);
+              }
+              return r;
+            });
+          };
 
-      // Look for embed URL in successful responses
-      for (const r of parsed) {
-        if (r.status === 200 && r.body) {
-          try {
-            const data = JSON.parse(r.body);
-            const embedUrl = data.url || data.embed || data.lecteur || data.player || data.src;
-            if (embedUrl && typeof embedUrl === 'string' && embedUrl.startsWith('http')) {
-              console.log(`[FRAnime] Found lecteur embed URL: ${embedUrl}`);
-              win.loadURL(embedUrl);
+          // Intercept XMLHttpRequest too
+          const _open = XMLHttpRequest.prototype.open;
+          XMLHttpRequest.prototype.open = function(method, url) {
+            if (typeof url === 'string' && (url.includes('api.franime.fr') || url.includes('/api/'))) {
+              console.log('[FRA-XHR] ' + method + ' ' + url);
+            }
+            return _open.apply(this, arguments);
+          };
+
+          // Block redirects to homepage
+          const _pushState = window.history.pushState;
+          window.history.pushState = function(state, title, url) {
+            const u = typeof url === 'string' ? url : '';
+            if (u === '/' || u === 'https://franime.fr/' || u.endsWith('franime.fr/')) {
+              console.log('[FRA-BLOCK] Blocked redirect to: ' + u);
               return;
             }
-          } catch {}
-        }
-      }
-      console.log('[FRAnime] No embed URL found — user must navigate manually');
+            console.log('[FRA-NAV] pushState → ' + u);
+            return _pushState.apply(this, arguments);
+          };
+          const _replaceState = window.history.replaceState;
+          window.history.replaceState = function(state, title, url) {
+            const u = typeof url === 'string' ? url : '';
+            if (u === '/' || u === 'https://franime.fr/' || u.endsWith('franime.fr/')) {
+              console.log('[FRA-BLOCK] Blocked replaceState to: ' + u);
+              return;
+            }
+            console.log('[FRA-NAV] replaceState → ' + u);
+            return _replaceState.apply(this, arguments);
+          };
+          console.log('[FRA] Interceptors installed');
+        })()
+      `);
+
+      // Forward console.log from the page to Node console
+      win.webContents.on('console-message', (_e, _level, msg) => {
+        if (msg.startsWith('[FRA')) console.log(`[FRAnime] PAGE: ${msg}`);
+      });
+
+      // Now navigate to the anime page via link click (SPA internal navigation)
+      console.log(`[FRAnime] Clicking link to /anime/${animeId}?s=${saisonIdx}&e=${epIdx}`);
+      await win.webContents.executeJavaScript(`
+        (function() {
+          var a = document.createElement('a');
+          a.href = '/anime/${animeId}?s=${saisonIdx}&e=${epIdx}';
+          a.style.display = 'none';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(function() { a.remove(); }, 100);
+        })()
+      `);
+
     } catch (e) {
-      console.log(`[FRAnime] executeJavaScript error: ${e.message}`);
+      console.log(`[FRAnime] injection error: ${e.message}`);
     }
   }
 
@@ -3075,8 +3104,15 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     console.log(`[FRAnime] AUTH-RESP ${details.statusCode}`);
     if (details.statusCode === 200 && !authOk && !downloading) {
       authOk = true;
-      console.log('[FRAnime] Auth OK! Probing lecteur API…');
-      setTimeout(() => tryGetLecteur(), 2000);
+      console.log('[FRAnime] Auth OK! Loading homepage then navigating…');
+      // After login, load homepage then inject interceptors and navigate
+      setTimeout(() => {
+        if (win.isDestroyed()) return;
+        win.loadURL('https://franime.fr/');
+        win.webContents.once('did-finish-load', () => {
+          setTimeout(() => navigateToAnime(), 3000);
+        });
+      }, 1500);
     }
   });
 
@@ -3088,7 +3124,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     authOk = true;
     win.loadURL('https://franime.fr/');
     win.webContents.once('did-finish-load', () => {
-      setTimeout(() => tryGetLecteur(), 2000);
+      setTimeout(() => navigateToAnime(), 3000);
     });
   } else {
     console.log('[FRAnime] Opening login page');
