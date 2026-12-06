@@ -893,6 +893,9 @@ app.whenReady().then(() => {
 const RELEASES_URL = 'https://github.com/julgaga/anime-library/releases/latest';
 const isPortable = !!process.env.PORTABLE_EXECUTABLE_DIR;
 let updater = null;
+// Vrai pendant la vérification automatique du démarrage : un échec (pas
+// d'internet…) n'a alors rien à faire à l'écran.
+let silentCheck = false;
 let updateState = { state: 'idle', current: app.getVersion(), portable: isPortable };
 
 function setUpdateState(patch) {
@@ -916,7 +919,9 @@ function getUpdater() {
     state: 'downloading', percent: Math.round(p.percent || 0), transferred: p.transferred, total: p.total,
   }));
   updater.on('update-downloaded', (info) => setUpdateState({ state: 'ready', version: info.version }));
-  updater.on('error', (e) => setUpdateState({ state: 'error', error: friendlyUpdateError(e) }));
+  updater.on('error', (e) => setUpdateState(silentCheck
+    ? { state: 'idle', error: null }
+    : { state: 'error', error: friendlyUpdateError(e) }));
   return updater;
 }
 
@@ -943,6 +948,7 @@ async function checkForUpdates(manual) {
   if (['checking', 'downloading', 'ready'].includes(updateState.state)) return updateState;
   if (isPortable) return checkPortable(manual);
   try {
+    silentCheck = !manual;
     await getUpdater().checkForUpdates();
   } catch (e) {
     if (!manual) return setUpdateState({ state: 'idle', error: null });
@@ -987,6 +993,7 @@ ipcMain.handle('update-download', async () => {
     return updateState;
   }
   if (updateState.state !== 'available') return updateState;
+  silentCheck = false;
   setUpdateState({ state: 'downloading', percent: 0 });
   try {
     await getUpdater().downloadUpdate();
