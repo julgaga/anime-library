@@ -1,7 +1,7 @@
 {
   "name": "shelf",
   "productName": "Shelf",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "description": "Bibliothèque locale pour ta collection d'animes",
   "main": "main.js",
   "author": "Toi",
