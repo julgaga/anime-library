@@ -1,7 +1,7 @@
 {
   "name": "shelf",
   "productName": "Shelf",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Bibliothèque locale pour ta collection d'animes",
   "main": "main.js",
   "author": "Toi",
@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@xhayper/discord-rpc": "^1.3.4",
+    "electron-updater": "^6.8.11",
     "ws": "^8.22.0"
   }
 }

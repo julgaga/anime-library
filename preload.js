@@ -107,6 +107,15 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('window-focused', listener);
     return () => ipcRenderer.removeListener('window-focused', listener);
   },
+  updateStatus: () => ipcRenderer.invoke('update-status'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
+  updateDownload: () => ipcRenderer.invoke('update-download'),
+  updateInstall: () => ipcRenderer.invoke('update-install'),
+  onUpdateStatus: (callback) => {
+    const listener = (event, payload) => callback(payload);
+    ipcRenderer.on('update-status', listener);
+    return () => ipcRenderer.removeListener('update-status', listener);
+  },
   franimeSearch: (query) => ipcRenderer.invoke('franime-search', query),
   franimeAnime: (slug) => ipcRenderer.invoke('franime-anime', slug),
   franimeEpisodes: (slug, saisonPath) => ipcRenderer.invoke('franime-episodes', slug, saisonPath),

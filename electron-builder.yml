@@ -10,11 +10,28 @@ files:
   - discord-storage.js
   - discord-gateway.js
   - src/**/*
+
+# Les mises à jour viennent des releases GitHub du dépôt (public : aucun jeton
+# n'est embarqué). Ce bloc fait écrire app-update.yml dans l'app installée.
+publish:
+  provider: github
+  owner: julgaga
+  repo: anime-library
+  releaseType: release
+
 win:
   target:
     - nsis
     - portable
   icon: build/icon.ico
+
+# Pas d'espace dans les noms : GitHub les remplace par des points à l'envoi,
+# et latest.yml désignerait alors un fichier qui n'existe pas.
+nsis:
+  artifactName: Shelf-Setup-${version}.${ext}
+portable:
+  artifactName: Shelf-${version}-portable.${ext}
+
 mac:
   target: dmg
   category: public.app-category.entertainment

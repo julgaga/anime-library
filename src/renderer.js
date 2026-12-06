@@ -1094,6 +1094,7 @@ function openSettings() {
   window.api.getMobileStatus().then(renderMobileStatus);
   window.api.getDiscordStatus().then(renderDiscordStatus);
   refreshCloudSettings();
+  window.api.updateStatus().then(renderUpdate);
   settingsOverlay.classList.remove('hidden');
   settingsPanel.classList.remove('hidden');
   sfx.open();
@@ -3035,6 +3036,83 @@ document.getElementById('userAppInstallBtn').addEventListener('click', (e) => {
 // La connexion vit sa vie dans main.js (coupures, reprises) : l'interface
 // suit ses changements d'état en direct.
 window.api.onDiscordUserAppStatus(renderUserAppStatus);
+
+// ---------- Mises à jour ----------
+// main.js fait tout le travail ; ici on affiche son état. Rien ne se
+// télécharge sans un clic (choix de Julien).
+
+let updateBannerDismissedFor = null;
+
+function renderUpdate(s) {
+  if (!s) return;
+  const line = document.getElementById('updateLine');
+  const action = document.getElementById('updateActionBtn');
+  const check = document.getElementById('updateCheckBtn');
+  const track = document.getElementById('updateTrack');
+  const banner = document.getElementById('updateBanner');
+  const bannerText = document.getElementById('updateBannerText');
+  const bannerBtn = document.getElementById('updateBannerBtn');
+
+  document.getElementById('updateVersion').textContent =
+    `Version installée : ${s.current}${s.portable ? ' (portable)' : ''}`;
+
+  let text = '';
+  let actionLabel = '';
+  if (s.state === 'checking') text = 'Recherche en cours…';
+  else if (s.state === 'up-to-date') text = 'Shelf est à jour.';
+  else if (s.state === 'available') {
+    text = `La version ${s.version} est disponible.`;
+    actionLabel = s.portable ? 'Ouvrir la page de téléchargement' : `Télécharger la ${s.version}`;
+  } else if (s.state === 'downloading') text = `Téléchargement… ${s.percent || 0} %`;
+  else if (s.state === 'ready') {
+    text = `La ${s.version} est prête. Elle s'installera au plus tard à la fermeture de Shelf.`;
+    actionLabel = 'Redémarrer et installer';
+  } else if (s.state === 'error') text = s.error;
+  line.textContent = text;
+  line.classList.toggle('update-error', s.state === 'error');
+
+  action.textContent = actionLabel;
+  action.classList.toggle('hidden', !actionLabel);
+  check.disabled = ['checking', 'downloading'].includes(s.state);
+  track.classList.toggle('hidden', s.state !== 'downloading');
+  document.getElementById('updateFill').style.width = `${s.percent || 0}%`;
+
+  // Le bandeau : visible tant qu'il y a quelque chose à faire, sauf si on l'a
+  // fermé pour cette version-là.
+  const showBanner = ['available', 'downloading', 'ready'].includes(s.state)
+    && updateBannerDismissedFor !== `${s.state}:${s.version}`;
+  banner.classList.toggle('hidden', !showBanner);
+  if (s.state === 'available') {
+    bannerText.textContent = `Shelf ${s.version} est disponible (tu as la ${s.current}).`;
+    bannerBtn.textContent = s.portable ? 'Voir la page' : 'Télécharger';
+  } else if (s.state === 'downloading') {
+    bannerText.textContent = `Téléchargement de Shelf ${s.version}… ${s.percent || 0} %`;
+  } else if (s.state === 'ready') {
+    bannerText.textContent = `Shelf ${s.version} est prête à être installée.`;
+    bannerBtn.textContent = 'Redémarrer maintenant';
+  }
+  bannerBtn.classList.toggle('hidden', s.state === 'downloading');
+}
+
+async function runUpdateAction() {
+  const s = await window.api.updateStatus();
+  if (s.state === 'available') renderUpdate(await window.api.updateDownload());
+  else if (s.state === 'ready') window.api.updateInstall();
+}
+
+document.getElementById('updateCheckBtn').addEventListener('click', async () => {
+  updateBannerDismissedFor = null;
+  renderUpdate(await window.api.updateCheck());
+});
+document.getElementById('updateActionBtn').addEventListener('click', runUpdateAction);
+document.getElementById('updateBannerBtn').addEventListener('click', runUpdateAction);
+document.getElementById('dismissUpdateBanner').addEventListener('click', async () => {
+  const s = await window.api.updateStatus();
+  updateBannerDismissedFor = `${s.state}:${s.version}`;
+  document.getElementById('updateBanner').classList.add('hidden');
+});
+window.api.onUpdateStatus(renderUpdate);
+window.api.updateStatus().then(renderUpdate);
 
 // ---------- Scan progress ----------
 

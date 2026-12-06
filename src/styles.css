@@ -3772,3 +3772,22 @@ body.no-anim, body.no-anim * {
 }
 .fra-dl-dismiss:hover { opacity: 1; }
 
+
+/* ---------- Mises à jour ---------- */
+.update-banner { gap: 12px; }
+.update-banner #updateBannerText { flex: 1; }
+.update-track {
+  height: 6px;
+  margin: 4px 0 12px;
+  border-radius: 3px;
+  background: var(--line-strong);
+  overflow: hidden;
+}
+.update-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 3px;
+  background: var(--grad-e);
+  transition: width 0.3s var(--ease);
+}
+.update-error { color: #f4854c; }

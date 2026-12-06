@@ -877,9 +877,132 @@ app.whenReady().then(() => {
   syncMobileServer();
   if (loadData().settings.discordPresence) discordPresence.enable();
   startUserApp();
+  // Laisse la fenêtre et le premier scan démarrer avant d'aller sur internet.
+  setTimeout(() => checkForUpdates(false), 8000);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+// ---- Mises à jour ----
+// Source : les releases GitHub de julgaga/anime-library (dépôt public, donc pas
+// de jeton). Choix de Julien : on prévient, et rien ne se télécharge sans un
+// clic. La version portable ne peut pas se remplacer elle-même : pour elle on
+// propose seulement la page de téléchargement.
+
+const RELEASES_URL = 'https://github.com/julgaga/anime-library/releases/latest';
+const isPortable = !!process.env.PORTABLE_EXECUTABLE_DIR;
+let updater = null;
+let updateState = { state: 'idle', current: app.getVersion(), portable: isPortable };
+
+function setUpdateState(patch) {
+  updateState = { ...updateState, ...patch };
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-status', updateState);
+  return updateState;
+}
+
+function getUpdater() {
+  if (updater) return updater;
+  updater = require('electron-updater').autoUpdater;
+  updater.autoDownload = false;
+  // Une fois téléchargée, elle s'installe au plus tard à la fermeture de Shelf.
+  updater.autoInstallOnAppQuit = true;
+  updater.on('checking-for-update', () => setUpdateState({ state: 'checking', error: null }));
+  updater.on('update-available', (info) => setUpdateState({
+    state: 'available', version: info.version, notes: releaseNotesText(info.releaseNotes),
+  }));
+  updater.on('update-not-available', () => setUpdateState({ state: 'up-to-date', checkedAt: Date.now() }));
+  updater.on('download-progress', (p) => setUpdateState({
+    state: 'downloading', percent: Math.round(p.percent || 0), transferred: p.transferred, total: p.total,
+  }));
+  updater.on('update-downloaded', (info) => setUpdateState({ state: 'ready', version: info.version }));
+  updater.on('error', (e) => setUpdateState({ state: 'error', error: friendlyUpdateError(e) }));
+  return updater;
+}
+
+function releaseNotesText(notes) {
+  if (!notes) return '';
+  const text = Array.isArray(notes) ? notes.map((n) => n.note || '').join('\n') : String(notes);
+  return stripHtml(text).slice(0, 1500);
+}
+
+function friendlyUpdateError(e) {
+  const msg = String((e && e.message) || e);
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|net::ERR_/i.test(msg)) return 'Pas de connexion à GitHub pour le moment.';
+  if (/latest\.yml|404/i.test(msg)) return "La dernière release GitHub n'a pas les fichiers de mise à jour (latest.yml).";
+  if (/sha512|checksum/i.test(msg)) return 'Le fichier téléchargé est corrompu, réessaie.';
+  return msg.split('\n')[0].slice(0, 200);
+}
+
+// `manual` : demandé depuis les Paramètres. Au démarrage on reste silencieux en
+// cas d'échec (pas d'internet = pas de quoi alerter).
+async function checkForUpdates(manual) {
+  if (!app.isPackaged) {
+    return setUpdateState({ state: 'error', error: 'Mode développement : les mises à jour ne concernent que la version installée.' });
+  }
+  if (['checking', 'downloading', 'ready'].includes(updateState.state)) return updateState;
+  if (isPortable) return checkPortable(manual);
+  try {
+    await getUpdater().checkForUpdates();
+  } catch (e) {
+    if (!manual) return setUpdateState({ state: 'idle', error: null });
+    setUpdateState({ state: 'error', error: friendlyUpdateError(e) });
+  }
+  return updateState;
+}
+
+// Version portable : on lit seulement le numéro de la dernière release.
+async function checkPortable(manual) {
+  setUpdateState({ state: 'checking', error: null });
+  try {
+    const res = await fetch('https://api.github.com/repos/julgaga/anime-library/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Shelf' },
+    });
+    if (!res.ok) throw new Error(`GitHub a répondu ${res.status}`);
+    const release = await res.json();
+    const latest = String(release.tag_name || '').replace(/^v/, '');
+    if (latest && compareVersions(latest, app.getVersion()) > 0) {
+      return setUpdateState({ state: 'available', version: latest, notes: releaseNotesText(release.body) });
+    }
+    return setUpdateState({ state: 'up-to-date', checkedAt: Date.now() });
+  } catch (e) {
+    return setUpdateState(manual ? { state: 'error', error: friendlyUpdateError(e) } : { state: 'idle' });
+  }
+}
+
+function compareVersions(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0) ? 1 : -1;
+  }
+  return 0;
+}
+
+ipcMain.handle('update-status', () => updateState);
+ipcMain.handle('update-check', () => checkForUpdates(true));
+ipcMain.handle('update-download', async () => {
+  if (isPortable) {
+    shell.openExternal(RELEASES_URL);
+    return updateState;
+  }
+  if (updateState.state !== 'available') return updateState;
+  setUpdateState({ state: 'downloading', percent: 0 });
+  try {
+    await getUpdater().downloadUpdate();
+  } catch (e) {
+    setUpdateState({ state: 'error', error: friendlyUpdateError(e) });
+  }
+  return updateState;
+});
+ipcMain.handle('update-install', () => {
+  if (updateState.state !== 'ready') return updateState;
+  // Arrêts propres d'abord : serveur mobile, présence Discord, passerelle.
+  mobileServer.stop();
+  discordPresence.disable();
+  stopUserApp();
+  setImmediate(() => getUpdater().quitAndInstall(false, true));
+  return updateState;
 });
 
 app.on('window-all-closed', () => {

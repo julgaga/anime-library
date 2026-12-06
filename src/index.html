@@ -86,6 +86,13 @@
     <button id="dismissStorageBanner" class="storage-banner-close" title="Fermer"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
   </div>
 
+  <div id="updateBanner" class="storage-banner update-banner hidden">
+    <span class="storage-banner-icon"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg></span>
+    <span id="updateBannerText">Une nouvelle version de Shelf est disponible.</span>
+    <button id="updateBannerBtn" class="btn primary small">Télécharger</button>
+    <button id="dismissUpdateBanner" class="storage-banner-close" title="Plus tard"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
+  </div>
+
   <div class="layout">
     <aside class="sidebar">
       <button id="notebookBtn" class="btn primary sidebar-nav-btn"><svg class="ico" aria-hidden="true"><use href="#i-book"></use></svg> Mon carnet</button>
@@ -618,6 +625,17 @@
         <label class="settings-label" for="mobilePortInput">Port</label>
         <input id="mobilePortInput" type="number" min="1024" max="65535" step="1" class="settings-text-input" />
         <p id="mobileError" class="settings-note mobile-error"></p>
+      </div>
+    </div>
+
+    <div class="settings-section-title">Mises à jour</div>
+    <div class="settings-block">
+      <p class="settings-note" id="updateVersion">Version installée : —</p>
+      <p class="settings-note" id="updateLine"></p>
+      <div class="update-track hidden" id="updateTrack"><div class="update-fill" id="updateFill"></div></div>
+      <div class="detail-buttons">
+        <button id="updateCheckBtn" class="btn ghost small"><svg class="ico" aria-hidden="true"><use href="#i-refresh"></use></svg> Rechercher une mise à jour</button>
+        <button id="updateActionBtn" class="btn primary small hidden"></button>
       </div>
     </div>
 

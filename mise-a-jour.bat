@@ -56,7 +56,7 @@ if errorlevel 1 goto ERR_BUILD
 
 REM --- Resultat ---------------------------------------------
 set "LATEST="
-for /f "delims=" %%F in ('dir /b /o-d "dist\Shelf Setup *.exe" 2^>nul') do (
+for /f "delims=" %%F in ('dir /b /o-d "dist\Shelf-Setup-*.exe" 2^>nul') do (
   if not defined LATEST set "LATEST=%%F"
 )
 if not defined LATEST goto ERR_NOEXE
@@ -74,7 +74,7 @@ echo    puis "Executer quand meme" a l'ouverture.
 echo.
 
 set "OLDCOUNT=0"
-for /f %%N in ('dir /b "dist\Shelf Setup *.exe" 2^>nul ^| find /c /v ""') do set "OLDCOUNT=%%N"
+for /f %%N in ('dir /b "dist\Shelf-Setup-*.exe" 2^>nul ^| find /c /v ""') do set "OLDCOUNT=%%N"
 if %OLDCOUNT% GTR 1 (
   echo    Attention : %OLDCOUNT% installateurs dans dist\, pense
   echo    a supprimer les anciens pour ne pas te tromper.
