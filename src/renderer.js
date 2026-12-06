@@ -398,6 +398,8 @@ function render() {
   renderActiveTagFilter();
   renderStats(allShows);
 
+  if (typeof renderCustomLayout === 'function') renderCustomLayout();
+
   if (activeShowId && library.shows[activeShowId]) {
     renderDetail(library.shows[activeShowId]);
   } else if (activeShowId) {
@@ -3209,6 +3211,8 @@ function showWelcome() {
   render();
   probeMissingDurations();
   showWelcome();
+  // Après l'écran de bienvenue : propose de choisir une mise en page, une seule fois.
+  setTimeout(() => maybeAskLayout(), 2800);
 })();
 
 // Recharge périodiquement la progression synchronisée depuis l'autre PC, sans avoir

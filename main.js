@@ -52,6 +52,11 @@ const DEFAULT_SETTINGS = {
   backgroundImage: null,
   blur: 10,
   dim: 45,
+  // Mise en page de l'accueil (src/layouts.js). layoutChosen reste faux tant que
+  // l'utilisateur n'a pas choisi : l'écran de choix s'affiche alors au démarrage,
+  // y compris pour ceux qui avaient Shelf avant cette version.
+  layout: 'classique',
+  layoutChosen: false,
 };
 
 const PROFILE_COLORS = ['#4fd1c5', '#ff6fae', '#f5b942', '#8b5cf6', '#34d399', '#4f8dff'];

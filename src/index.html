@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Orbitron:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="layouts.css" />
 </head>
 <body>
 
@@ -92,6 +93,9 @@
     <button id="updateBannerBtn" class="btn primary small">Télécharger</button>
     <button id="dismissUpdateBanner" class="storage-banner-close" title="Plus tard"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
   </div>
+
+  <!-- Accueil dessiné par la mise en page choisie (layouts.js) ; vide en « Classique » -->
+  <div id="layoutRoot" class="lay hidden"></div>
 
   <div class="layout">
     <aside class="sidebar">
@@ -468,6 +472,14 @@
       <p class="settings-note">Les formats non supportés (.mkv, .avi…) s'ouvrent dans ton lecteur système.</p>
     </div>
 
+    <div class="settings-section-title">Mise en page</div>
+    <div class="settings-block">
+      <p class="settings-note">Mise en page actuelle : <b id="layoutCurrentName">Classique</b></p>
+      <div class="detail-buttons">
+        <button id="layoutChangeBtn" class="btn ghost small">Changer de mise en page</button>
+      </div>
+    </div>
+
     <div class="settings-section-title">Thème</div>
     <div class="settings-block">
       <label class="settings-label">Luminosité</label>
@@ -613,6 +625,24 @@
     <p id="notebookEmpty" class="folder-empty hidden">Ton carnet est vide. Clique sur "+ Ajouter un anime" pour commencer.</p>
   </aside>
 
+  <!-- Choix de la mise en page : à la première ouverture, puis depuis les Paramètres -->
+  <div id="layoutPicker" class="layout-picker hidden" role="dialog" aria-modal="true" aria-labelledby="layoutPickerTitle">
+    <div class="lp-side">
+      <h1 id="layoutPickerTitle">Choisis ta mise en page</h1>
+      <p id="layoutPickerSub"></p>
+      <div id="layoutPickerList" class="lp-list"></div>
+      <div class="lp-btns">
+        <button id="layoutPickerCancel" class="lp-cancel hidden">Annuler</button>
+        <button id="layoutPickerUse" class="lp-use">Utiliser</button>
+      </div>
+    </div>
+    <div class="lp-preview">
+      <span id="layoutPickerNote" class="lp-note"></span>
+      <div id="layoutPickerStage" class="lp-stage"><div id="layoutPickerFrame" class="lp-frame lay"></div></div>
+    </div>
+  </div>
+
   <script src="renderer.js"></script>
+  <script src="layouts.js"></script>
 </body>
 </html>
