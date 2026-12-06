@@ -1465,19 +1465,48 @@ ipcMain.handle('import-library', async () => {
     cancelId: 0,
     message: 'Importer cette sauvegarde ?',
     detail:
-      'Tes dossiers suivis, ton historique de visionnage, ton carnet et tes réglages actuels seront remplacés par ceux du fichier. Aucun fichier vidéo ne sera touché.',
+      'Ton historique de visionnage, tes points de reprise, ton carnet, ses profils et tes réglages seront remplacés par ceux du fichier. '
+      + "Les dossiers suivis du fichier ne sont repris que s'ils existent sur ce PC. Aucun fichier vidéo ne sera touché.",
   });
   if (confirmed.response !== 1) return { ok: false, cancelled: true };
 
-  const data = {
-    watchFolders: Array.isArray(incoming.watchFolders) ? incoming.watchFolders : [],
-    shows: incoming.shows || {},
-    notebook: Array.isArray(incoming.notebook) ? incoming.notebook : [],
-    settings: { ...DEFAULT_SETTINGS, ...(incoming.settings || {}) },
-  };
-  saveData(data);
+  saveData(mergeImportedLibrary(loadData(), incoming, (f) => fs.existsSync(f)));
   return { ok: true, data: await rescanAll(loadData()) };
 });
+
+// Construit les données après import d'une sauvegarde.
+// - Tout ce que contient le fichier remplace l'existant : historique, points de
+//   reprise, carnet, profils, réglages. Avant, seuls 4 champs étaient repris et
+//   l'historique était effacé, alors que la confirmation promettait l'inverse.
+// - Un champ ABSENT du fichier (sauvegarde d'une ancienne version de Shelf)
+//   garde la valeur actuelle au lieu d'être vidé.
+// - Les dossiers suivis ne sont repris que s'ils existent sur cette machine :
+//   une sauvegarde faite sur le PC Linux contient des chemins /home/… qui
+//   videraient la bibliothèque. Les séries suivent leurs dossiers ; la coche
+//   « vu » est de toute façon reconstruite depuis l'historique au chargement.
+function mergeImportedLibrary(current, incoming, folderExists) {
+  const has = (key) => Object.prototype.hasOwnProperty.call(incoming, key);
+  const list = (key) => (has(key) && Array.isArray(incoming[key]) ? incoming[key] : current[key]);
+
+  const importedFolders = (Array.isArray(incoming.watchFolders) ? incoming.watchFolders : [])
+    .filter((f) => typeof f === 'string' && folderExists(f));
+  const useImportedFolders = importedFolders.length > 0;
+
+  return {
+    watchFolders: useImportedFolders ? importedFolders : current.watchFolders,
+    shows: useImportedFolders && incoming.shows && typeof incoming.shows === 'object'
+      ? incoming.shows
+      : current.shows,
+    notebook: list('notebook'),
+    profiles: list('profiles'),
+    history: list('history'),
+    resumePoints: has('resumePoints') && incoming.resumePoints && typeof incoming.resumePoints === 'object'
+      && !Array.isArray(incoming.resumePoints)
+      ? incoming.resumePoints
+      : current.resumePoints,
+    settings: { ...DEFAULT_SETTINGS, ...(incoming.settings || current.settings) },
+  };
+}
 
 // ---- Notebook ----
 
