@@ -56,25 +56,6 @@ contextBridge.exposeInMainWorld('api', {
   setIntroRange: (showId, start, end) => ipcRenderer.invoke('set-intro-range', showId, start, end),
   planOrganise: () => ipcRenderer.invoke('plan-organise'),
   applyOrganise: (plan) => ipcRenderer.invoke('apply-organise', plan),
-  discordStorageStatus: () => ipcRenderer.invoke('discord-storage-status'),
-  discordStorageConnect: (token) => ipcRenderer.invoke('discord-storage-connect', token),
-  discordStorageSelectForum: (forum) => ipcRenderer.invoke('discord-storage-select-forum', forum),
-  discordStorageForget: () => ipcRenderer.invoke('discord-storage-forget'),
-  discordStorageCatalog: () => ipcRenderer.invoke('discord-storage-catalog'),
-  discordStorageDownload: (keys) => ipcRenderer.invoke('discord-storage-download', keys),
-  discordStorageCancel: () => ipcRenderer.invoke('discord-storage-cancel'),
-  onDiscordDownload: (callback) => {
-    const listener = (event, payload) => callback(payload);
-    ipcRenderer.on('discord-download', listener);
-    return () => ipcRenderer.removeListener('discord-download', listener);
-  },
-  discordUserAppStatus: () => ipcRenderer.invoke('discord-user-app-status'),
-  discordUserAppEnable: (enabled) => ipcRenderer.invoke('discord-user-app-enable', enabled),
-  onDiscordUserAppStatus: (callback) => {
-    const listener = (event, payload) => callback(payload);
-    ipcRenderer.on('discord-user-app-status', listener);
-    return () => ipcRenderer.removeListener('discord-user-app-status', listener);
-  },
   addBookmark: (showId, episodePath, seconds, note) =>
     ipcRenderer.invoke('add-bookmark', showId, episodePath, seconds, note),
   removeBookmark: (showId, episodePath, bookmarkId) =>
@@ -87,15 +68,6 @@ contextBridge.exposeInMainWorld('api', {
     const listener = (event, payload) => callback(payload);
     ipcRenderer.on('translate-progress', listener);
     return () => ipcRenderer.removeListener('translate-progress', listener);
-  },
-  getMobileStatus: () => ipcRenderer.invoke('get-mobile-status'),
-  setMobileAccess: (enabled) => ipcRenderer.invoke('set-mobile-access', enabled),
-  setMobilePort: (port) => ipcRenderer.invoke('set-mobile-port', port),
-  regenerateMobilePin: () => ipcRenderer.invoke('regenerate-mobile-pin'),
-  onNotebookChanged: (callback) => {
-    const listener = (event, notebook) => callback(notebook);
-    ipcRenderer.on('notebook-changed', listener);
-    return () => ipcRenderer.removeListener('notebook-changed', listener);
   },
   onScanProgress: (callback) => {
     const listener = (event, payload) => callback(payload);

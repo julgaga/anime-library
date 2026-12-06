@@ -5,10 +5,7 @@ productName: Shelf
 files:
   - main.js
   - preload.js
-  - server.js
   - discord-presence.js
-  - discord-storage.js
-  - discord-gateway.js
   - src/**/*
 
 # Les mises à jour viennent des releases GitHub du dépôt (public : aucun jeton

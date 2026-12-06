@@ -134,7 +134,6 @@
           </select>
           <button id="sessionBtn" class="btn ghost small" title="Composer une seance selon le temps disponible"><svg class="ico" aria-hidden="true"><use href="#i-play"></use></svg> Dose du jour</button>
           <button id="organiseBtn" class="btn ghost small" title="Ranger les fichiers isoles"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg> Ranger</button>
-          <button id="cloudBtn" class="btn ghost small" title="Animés stockés sur ton serveur Discord"><svg class="ico" aria-hidden="true"><use href="#i-cloud"></use></svg> <span id="cloudBtnLabel">Discord</span></button>
           <button id="franimeBtn" class="btn ghost small" title="Télécharger depuis Anime-Sama"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg> <span id="franimeBtnLabel">Anime-Sama</span></button>
           <button id="randomBtn" class="btn ghost small" title="Lancer un épisode non vu au hasard"><svg class="ico" aria-hidden="true"><use href="#i-dice"></use></svg> Surprends-moi</button>
         </div>
@@ -356,29 +355,6 @@
     <button id="organiseApply" class="btn primary organise-apply" disabled>Appliquer le rangement</button>
   </aside>
 
-  <!-- Animés stockés sur un forum Discord -->
-  <div id="cloudOverlay" class="overlay hidden"></div>
-  <aside id="cloudPanel" class="stats-panel hidden">
-    <button id="closeCloud" class="close-btn"><svg class="ico" aria-hidden="true"><use href="#i-close"></use></svg></button>
-    <h1 class="stats-title-main">Sur Discord</h1>
-    <p class="stats-sub" id="cloudSub">Les animés rangés sur ton forum, à télécharger quand tu veux.</p>
-
-    <div id="cloudNow" class="cloud-now hidden">
-      <div class="cloud-now-head">
-        <span class="cloud-now-name" id="cloudNowName"></span>
-        <button id="cloudCancel" class="btn tiny ghost">Tout annuler</button>
-      </div>
-      <div class="cloud-now-track"><div class="cloud-now-fill" id="cloudNowFill"></div></div>
-      <div class="cloud-now-meta" id="cloudNowMeta"></div>
-    </div>
-
-    <div class="cloud-toolbar">
-      <p id="cloudSummary" class="settings-note"></p>
-      <button id="cloudRefresh" class="btn tiny ghost"><svg class="ico" aria-hidden="true"><use href="#i-refresh"></use></svg> Actualiser</button>
-    </div>
-    <div id="cloudList" class="cloud-list"></div>
-  </aside>
-
   <!-- Catalogue Anime-Sama -->
   <div id="franimeOverlay" class="overlay hidden"></div>
   <aside id="franimePanel" class="stats-panel hidden">
@@ -555,77 +531,6 @@
         la connexion se fait uniquement en local.
       </p>
       <p id="discordStatus" class="settings-note discord-status"></p>
-    </div>
-
-    <div class="settings-section-title">Stockage Discord</div>
-    <div class="settings-block">
-      <p class="settings-note">
-        Liste les animés rangés sur un forum de ton serveur (un post par série) pour les télécharger à la demande.
-        Il faut un bot : dans le portail développeur Discord, onglet <b>Bot</b>, active <b>Message Content Intent</b>
-        et copie le token, puis invite le bot sur ton serveur avec les droits « Voir les salons » et
-        « Voir l'historique des messages ».
-      </p>
-      <label class="settings-label" for="botTokenInput">Token du bot</label>
-      <div class="cloud-token-row">
-        <input id="botTokenInput" type="password" class="settings-text-input" placeholder="Colle le token ici" autocomplete="off" spellcheck="false" />
-        <button id="botConnectBtn" class="btn primary small">Connecter</button>
-      </div>
-      <div id="forumPickRow" class="cloud-forum-row hidden">
-        <label class="settings-label" for="forumSelect">Forum où sont rangés les animés</label>
-        <select id="forumSelect" class="hud-select cloud-forum-select"></select>
-      </div>
-      <p id="cloudStatus" class="settings-note"></p>
-
-      <div class="cloud-sub-title">Clic droit dans Discord</div>
-      <p class="settings-note">
-        Pour les serveurs où tu ne peux pas inviter le bot : ajoute l'appli à ton propre compte, puis dans Discord
-        fais clic droit sur un message → <b>Applications</b> → <b>Télécharger avec Shelf</b>. L'épisode arrive tout seul
-        dans ta bibliothèque, à condition que Shelf soit ouvert. Avant d'ajouter l'appli, coche
-        <b>User Install</b> dans l'onglet <b>Installation</b> du portail développeur.
-      </p>
-      <div class="settings-toggle-row">
-        <label class="settings-label" for="userAppToggle">Activer sur ce PC</label>
-        <input id="userAppToggle" type="checkbox" class="settings-checkbox" />
-      </div>
-      <p id="userAppStatus" class="settings-note"></p>
-      <button id="userAppInstallBtn" class="btn small ghost hidden"><svg class="ico" aria-hidden="true"><use href="#i-external"></use></svg> Ajouter l'appli à mon compte Discord</button>
-
-      <p class="settings-note cloud-privacy">Le token reste chiffré sur ce PC : il n'est ni synchronisé, ni inclus dans les sauvegardes.</p>
-      <button id="botForgetBtn" class="btn tiny ghost hidden">Oublier le token sur ce PC</button>
-    </div>
-
-    <div class="settings-section-title">Accès mobile</div>
-    <div class="settings-block">
-      <div class="settings-toggle-row">
-        <label class="settings-label" for="mobileAccessToggle">Ouvrir « Mon carnet » sur le téléphone</label>
-        <input id="mobileAccessToggle" type="checkbox" class="settings-checkbox" />
-      </div>
-      <p class="settings-note">
-        Ton PC sert une petite page web à ton téléphone, sur le même Wi-Fi. Seul le carnet est
-        accessible — aucune vidéo, aucun accès au reste du disque. Les connexions venant d'une
-        adresse publique sont refusées : le réseau local uniquement, jamais Internet.
-      </p>
-
-      <div id="mobileDetails" class="mobile-details hidden">
-        <div class="mobile-step">
-          <span class="mobile-step-num">1</span>
-          <div>
-            <div class="mobile-step-label">Sur ton téléphone, ouvre cette adresse</div>
-            <div id="mobileUrls" class="mobile-urls"></div>
-          </div>
-        </div>
-        <div class="mobile-step">
-          <span class="mobile-step-num">2</span>
-          <div>
-            <div class="mobile-step-label">Puis saisis ce code</div>
-            <div id="mobilePin" class="mobile-pin">------</div>
-            <button id="regenPinBtn" class="btn tiny ghost">↻ Nouveau code</button>
-          </div>
-        </div>
-        <label class="settings-label" for="mobilePortInput">Port</label>
-        <input id="mobilePortInput" type="number" min="1024" max="65535" step="1" class="settings-text-input" />
-        <p id="mobileError" class="settings-note mobile-error"></p>
-      </div>
     </div>
 
     <div class="settings-section-title">Mises à jour</div>
