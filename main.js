@@ -2408,12 +2408,32 @@ function isVideoFileUrl(url) {
   return /\.mp4(\?|$)|\.m3u8(\?|$)|\.webm(\?|$)|\.mkv(\?|$)|\/hls\/|master\.m3u8|index\.m3u8|mediadelivery/i.test(url);
 }
 
+// ffmpeg est livré avec Shelf (paquet ffmpeg-static) : personne n'a à l'installer à côté.
+// Dans l'app installée, le binaire est sorti de l'archive asar (asarUnpack dans
+// electron-builder.yml), d'où le remplacement de « app.asar » par « app.asar.unpacked ».
+// À défaut (développement sans le paquet, plateforme non prise en charge), on prend
+// celui du PATH, puis une copie posée dans le dossier de données de Shelf.
+let ffmpegTrouve;
 function findFfmpeg() {
+  if (ffmpegTrouve !== undefined) return ffmpegTrouve;
   const { execFileSync } = require('child_process');
-  try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return 'ffmpeg'; } catch {}
-  const local = path.join(app.getPath('userData'), 'ffmpeg' + (process.platform === 'win32' ? '.exe' : ''));
-  if (fs.existsSync(local)) return local;
-  return null;
+  const candidats = [];
+  try {
+    const livre = require('ffmpeg-static');
+    if (livre) candidats.push(livre.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'));
+  } catch {}
+  candidats.push('ffmpeg');
+  candidats.push(path.join(app.getPath('userData'), 'ffmpeg' + (process.platform === 'win32' ? '.exe' : '')));
+  for (const c of candidats) {
+    if (c !== 'ffmpeg' && !fs.existsSync(c)) continue;
+    try {
+      execFileSync(c, ['-version'], { stdio: 'ignore', windowsHide: true, timeout: 10000 });
+      console.log(`[ffmpeg] utilisé : ${c}`);
+      return (ffmpegTrouve = c);
+    } catch {}
+  }
+  console.log('[ffmpeg] introuvable');
+  return (ffmpegTrouve = null);
 }
 
 function franimeDownloadHls(m3u8Url, target, key) {
@@ -2431,16 +2451,22 @@ function franimeDownloadHlsFfmpeg(ffmpeg, m3u8Url, target, key) {
   return new Promise((resolve, reject) => {
     const { spawn } = require('child_process');
     const args = ['-y', '-headers', 'Referer: https://anime-sama.to/\r\n',
-      '-i', m3u8Url, '-c', 'copy', '-bsf:a', 'aac_adtstoasc', partPath];
-    const proc = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      '-i', m3u8Url, '-c', 'copy', '-bsf:a', 'aac_adtstoasc',
+      // Le fichier temporaire finit en « .part » : sans -f, ffmpeg ne saurait pas quel format écrire.
+      '-f', 'mp4', '-movflags', '+faststart', partPath];
+    const proc = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let stderr = '';
     proc.stderr.on('data', (d) => {
-      stderr += d.toString();
+      stderr = (stderr + d.toString()).slice(-4000);   // la fin suffit : progression et message d'erreur
       const m = stderr.match(/time=(\d+):(\d+):(\d+)/g);
       if (m) sendFranimeEvent({ phase: 'progress', key, received: 0, total: 0, time: m[m.length - 1] });
     });
     proc.on('close', (code) => {
-      if (code !== 0) return reject(new Error(`ffmpeg exit ${code}`));
+      if (code !== 0) {
+        try { fs.unlinkSync(partPath); } catch {}
+        const derniere = stderr.trim().split('\n').pop() || '';
+        return reject(new Error(`ffmpeg exit ${code}${derniere ? ' : ' + derniere : ''}`));
+      }
       try { fs.renameSync(partPath, target); } catch {}
       resolve();
     });

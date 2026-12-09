@@ -46,6 +46,15 @@ anime-library/
 └── README.md
 ```
 
+## ffmpeg est fourni avec Shelf
+
+Les téléchargements en flux (HLS, `.m3u8`) sont assemblés en vrai `.mp4` par ffmpeg.
+Il est livré dans l'app via le paquet `ffmpeg-static` (environ 80 Mo, sorti de l'archive
+asar par `asarUnpack` dans `electron-builder.yml`) : personne n'a rien à installer à côté.
+Shelf prend, dans l'ordre : le ffmpeg livré, celui du PATH, puis `ffmpeg.exe` dans le
+dossier de données de Shelf. Le binaire est celui de Windows quand on construit sous
+Windows : `npm install` télécharge celui de la machine qui construit.
+
 ## Idées d'améliorations si tu veux aller plus loin
 
 - Extraire une vignette automatiquement depuis la vidéo (avec `ffmpeg`) quand il n'y a pas d'image dans le dossier.

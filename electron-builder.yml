@@ -8,6 +8,11 @@ files:
   - discord-presence.js
   - src/**/*
 
+# ffmpeg (paquet ffmpeg-static) doit rester un vrai fichier pour pouvoir être lancé :
+# on le sort de l'archive asar.
+asarUnpack:
+  - node_modules/ffmpeg-static/**
+
 # Les mises à jour viennent des releases GitHub du dépôt (public : aucun jeton
 # n'est embarqué). Ce bloc fait écrire app-update.yml dans l'app installée.
 publish:
