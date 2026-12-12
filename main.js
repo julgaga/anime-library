@@ -883,7 +883,10 @@ app.whenReady().then(() => {
 // propose seulement la page de téléchargement.
 
 const RELEASES_URL = 'https://github.com/julgaga/anime-library/releases/latest';
-const isPortable = !!process.env.PORTABLE_EXECUTABLE_DIR;
+// « Portable » = pas de mise à jour automatique, on prévient seulement : l'exe portable
+// Windows, et sous Linux tout sauf l'AppImage (paquet .deb, lancement depuis le code…).
+const isPortable = !!process.env.PORTABLE_EXECUTABLE_DIR
+  || (process.platform === 'linux' && !process.env.APPIMAGE);
 let updater = null;
 // Vrai pendant la vérification automatique du démarrage : un échec (pas
 // d'internet…) n'a alors rien à faire à l'écran.

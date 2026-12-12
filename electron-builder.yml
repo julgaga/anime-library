@@ -38,3 +38,21 @@ portable:
 mac:
   target: dmg
   category: public.app-category.entertainment
+
+# Linux : AppImage (un seul fichier, mise à jour automatique) et paquet .deb
+# (Debian/Ubuntu/Mint ; avertit seulement des nouvelles versions).
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: build/icons
+  category: AudioVideo
+  synopsis: Bibliothèque d'anime locale
+  description: Organise les animes déjà présents sur ton disque, avec lecteur intégré.
+  maintainer: julgaga
+  executableName: shelf
+appImage:
+  artifactName: Shelf-${version}.${ext}
+deb:
+  artifactName: shelf_${version}_amd64.${ext}
+

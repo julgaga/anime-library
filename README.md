@@ -31,6 +31,29 @@ téléchargé, clic droit dessus → **Propriétés** → coche **Débloquer** e
 Quand tu ouvres un salon, Windows peut demander d'autoriser Shelf : accepte pour les
 réseaux **privés**. Le salon n'accepte que les connexions du réseau local et de Tailscale.
 
+## Installer Shelf sur Linux
+
+Deux fichiers sur la page [Releases](https://github.com/julgaga/anime-library/releases/latest) :
+
+- **`Shelf-X.Y.Z.AppImage`** : marche sur toutes les distributions (Fedora, Ubuntu, Debian, Arch…)
+  et **se met à jour toute seule**.
+  ```bash
+  chmod +x Shelf-*.AppImage
+  ./Shelf-*.AppImage
+  ```
+  S'il manque FUSE : `sudo dnf install fuse-libs` (Fedora) ou `sudo apt install libfuse2t64`
+  (Ubuntu 24.04 et plus ; `libfuse2` avant). Sans rien installer, ça marche aussi avec
+  `./Shelf-*.AppImage --appimage-extract-and-run`.
+  Sur Ubuntu 24.04 et plus, si Shelf se ferme aussitôt en parlant de « sandbox », lance-le avec
+  `--no-sandbox`.
+- **`shelf_X.Y.Z_amd64.deb`** : pour Debian, Ubuntu et Mint, avec une entrée dans le menu
+  des applications. `sudo apt install ./shelf_*_amd64.deb`. Cette version prévient des mises à
+  jour mais ne les installe pas : il faut retélécharger le `.deb`.
+
+Les données sont dans `~/.config/Shelf` (`library.json` peut se synchroniser avec Syncthing
+comme sous Windows). ffmpeg est fourni, le lecteur intégré lit les .mp4/.webm, et le bouton
+« Lire » ouvre les autres formats (.mkv…) avec ton lecteur par défaut (VLC, mpv…).
+
 ## Nouveautés de la 2.3.0
 
 - **Recherche dans les sous-titres** (icône loupe en haut) : tape une réplique et Shelf
