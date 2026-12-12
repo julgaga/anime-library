@@ -2,6 +2,51 @@
 
 Une petite app de bureau (Windows/Mac) pour organiser les animes que tu as déjà sur ton disque : elle scanne des dossiers, transforme chaque sous-dossier en fiche de série, liste les épisodes et garde en mémoire ce que tu as vu ou non. Rien n'est téléchargé ni streamé — c'est un gestionnaire pour tes fichiers existants.
 
+## Installer Shelf sur Windows (et le débloquer)
+
+Télécharge `Shelf-Setup-X.Y.Z.exe` (installeur, se met à jour tout seul) ou
+`Shelf-X.Y.Z-portable.exe` (sans installation) depuis la page
+[Releases](https://github.com/julgaga/anime-library/releases/latest).
+
+Shelf n'est pas signé avec un certificat payant : Windows le bloque donc au premier lancement.
+
+**« Windows a protégé votre ordinateur » (SmartScreen, écran bleu)**
+Clique sur **Informations complémentaires**, puis sur **Exécuter quand même**. Il ne le redemande plus ensuite.
+
+**« Contrôle intelligent des applications a bloqué une application » (Smart App Control)**
+Ce blocage-là n'a pas de bouton « Exécuter quand même ». Il faut désactiver l'option :
+1. Menu Démarrer → **Sécurité Windows** → **Contrôle des applications et du navigateur**.
+2. **Paramètres du Contrôle intelligent des applications** → choisis **Désactivé**.
+3. Relance l'installeur.
+
+Attention : une fois désactivé, Windows ne permet pas de le réactiver sans réinstaller
+Windows. Si tu ne veux pas y toucher, tu peux plutôt lancer Shelf depuis le code
+(section « Installation » plus bas).
+
+**Le fichier est supprimé ou bloqué au téléchargement (navigateur ou antivirus)**
+Dans le navigateur, garde le fichier (« Conserver » dans Edge/Chrome). Si l'exe a été
+téléchargé, clic droit dessus → **Propriétés** → coche **Débloquer** en bas → OK.
+
+**Pare-feu, pour le visionnage synchronisé**
+Quand tu ouvres un salon, Windows peut demander d'autoriser Shelf : accepte pour les
+réseaux **privés**. Le salon n'accepte que les connexions du réseau local et de Tailscale.
+
+## Nouveautés de la 2.3.0
+
+- **Recherche dans les sous-titres** (icône loupe en haut) : tape une réplique et Shelf
+  ouvre l'épisode à la bonne seconde. Les `.srt`/`.ass`/`.vtt` sont lus tout de suite ;
+  le bouton « Indexer les sous-titres intégrés » lit aussi les pistes des `.mkv`/`.mp4`.
+- **Calendrier des sorties** (icône calendrier) : les prochains épisodes des séries en
+  cours de diffusion, de ta bibliothèque et de ton carnet, d'après AniList.
+- **Visionnage synchronisé** (icône deux personnes) : un salon avec un code à 6 chiffres.
+  Lecture, pause, position et changement d'épisode sont partagés, et une petite
+  discussion est intégrée. Chacun lit son propre fichier.
+- **Wrapped** (bouton dans « Ton profil », ou Ctrl K) : le bilan de ton année, avec les
+  heures, ta série et ton genre préférés, ton mois le plus chargé, ta plus longue série
+  de jours et ton plus gros marathon.
+- **Polices intégrées** : l'interface ne dépend plus de Google Fonts et s'affiche pareil
+  hors ligne.
+
 ## Comment ça marche
 
 - Tu ajoutes un dossier racine (ex: `D:\Animes` ou `~/Animes`).

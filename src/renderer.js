@@ -1643,7 +1643,12 @@ video.addEventListener('loadedmetadata', () => {
     window.api.setDuration(playerShowId, playerEpPath, video.duration);
     ep.durationSec = video.duration;
   }
-  if (ep.resumeSec && ep.resumeSec < video.duration - 10) {
+  // A jump asked by subtitle search or a watch party wins over the resume point.
+  const seek = window.pendingSeek;
+  window.pendingSeek = null;
+  if (seek && seek.path === playerEpPath && isFinite(seek.t)) {
+    video.currentTime = Math.max(0, Math.min(seek.t, (video.duration || seek.t + 1) - 1));
+  } else if (ep.resumeSec && ep.resumeSec < video.duration - 10) {
     video.currentTime = ep.resumeSec;
   }
 });
@@ -2233,6 +2238,7 @@ function buildPaletteItems(query) {
     items.push({ label: s.title, hint: 'série', run: () => openDetail(s.id) });
   });
 
+  (window.extraPaletteCommands || []).forEach((c) => commands.push(c));
   commands.forEach((c) => items.push(c));
 
   if (!term) return items.slice(0, 12);
@@ -3147,6 +3153,7 @@ document.addEventListener('keydown', (e) => {
     if (!playerView.classList.contains('hidden')) { closePlayer(); return; }
     if (!metaModal.classList.contains('hidden')) { closeMetaModal(); return; }
     closeDetail(); closeStats(); closeSettings(); closeNotebook(); closeFranime();
+    if (window.closeExtras) window.closeExtras();
     return;
   }
   // Player shortcuts, only while it is on screen and no field has focus.

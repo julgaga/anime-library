@@ -4,6 +4,7 @@ appId: com.local.shelf
 productName: Shelf
 files:
   - main.js
+  - main-extras.js
   - preload.js
   - discord-presence.js
   - src/**/*

@@ -3064,3 +3064,6 @@ ipcMain.handle('franime-cancel-downloads', () => {
   sendFranimeEvent({ phase: 'idle' });
   return true;
 });
+
+// ---------- 2.3.0 : sous-titres, calendrier, salon (voir main-extras.js) ----------
+require('./main-extras')({ app, ipcMain, loadData, findFfmpeg, getWindow: () => mainWindow });

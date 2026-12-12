@@ -1,6 +1,16 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+  // 2.3.0 : recherche dans les sous-titres, calendrier, visionnage à plusieurs
+  subsIndex: () => ipcRenderer.invoke('subs-index'),
+  subsSearch: (query) => ipcRenderer.invoke('subs-search', query),
+  onSubsProgress: (cb) => ipcRenderer.on('subs-progress', (e, d) => cb(d)),
+  calendarFetch: (force) => ipcRenderer.invoke('calendar-fetch', force),
+  partyHost: (name) => ipcRenderer.invoke('party-host', name),
+  partyJoin: (address, code, name) => ipcRenderer.invoke('party-join', address, code, name),
+  partyClose: () => ipcRenderer.invoke('party-close'),
+  partyAction: (action) => ipcRenderer.invoke('party-action', action),
+  onPartyEvent: (cb) => ipcRenderer.on('party-event', (e, d) => cb(d)),
   getLibrary: () => ipcRenderer.invoke('get-library'),
   rescan: () => ipcRenderer.invoke('rescan'),
   peekLibrary: () => ipcRenderer.invoke('peek-library'),
