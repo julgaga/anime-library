@@ -3245,7 +3245,7 @@ async function autoRefreshLibrary() {
 window.api.onWindowFocused(autoRefreshLibrary);
 setInterval(autoRefreshLibrary, 15000);
 
-// ---------- Anime-Sama : catalogue anime-sama.to ----------
+// ---------- Anime-Sama : catalogue Anime-Sama ----------
 
 let asAnimeCache = null;   // current anime detail { slug, saisons }
 let asOpenSaisons = new Set();

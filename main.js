@@ -2181,9 +2181,35 @@ ipcMain.handle('delete-all-watched', async () => {
   return { data: await rescanAll(data), cancelled: false };
 });
 
-// ---------- Anime-Sama : catalogue et téléchargement depuis anime-sama.to ----------
+// ---------- Anime-Sama : catalogue et téléchargement depuis Anime-Sama ----------
 
-const ANIMESAMA_BASE = 'https://anime-sama.to';
+// Anime-Sama change régulièrement de domaine (.fr → .to → .tv…) et l'ancien redirige
+// vers la page d'accueil du nouveau : on suit ce changement au chargement du catalogue.
+let ANIMESAMA_BASE = 'https://anime-sama.tv';
+
+function animeSamaResoudreDomaine() {
+  return new Promise((resolve) => {
+    const https = require('https');
+    const req = https.request(`${ANIMESAMA_BASE}/catalogue/`, { method: 'HEAD', timeout: 8000,
+      headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
+      res.resume();
+      const loc = res.headers.location;
+      if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
+        try {
+          const origine = new URL(loc, ANIMESAMA_BASE).origin;
+          if (/^https:\/\/anime-sama\.[a-z]+$/.test(origine) && origine !== ANIMESAMA_BASE) {
+            console.log(`[AnimeSama] Nouveau domaine : ${origine}`);
+            ANIMESAMA_BASE = origine;
+          }
+        } catch { /* adresse illisible : on garde l'actuelle */ }
+      }
+      resolve(ANIMESAMA_BASE);
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(ANIMESAMA_BASE));
+    req.end();
+  });
+}
 let animeSamaCache = null;
 let animeSamaCacheTs = 0;
 
@@ -2206,16 +2232,23 @@ function animeSamaFetch(urlStr) {
 async function animeSamaGetCatalogue() {
   if (animeSamaCache && Date.now() - animeSamaCacheTs < 3600000) return animeSamaCache;
   console.log('[AnimeSama] Loading catalogue...');
+  await animeSamaResoudreDomaine();
   const animes = [];
-  const pageCount = 55;
+  const vus = new Set();
+  const pageCount = 100; // on s’arrête avant, dès qu’une page n’apporte rien de neuf
   for (let p = 1; p <= pageCount; p++) {
     try {
       const url = p === 1 ? `${ANIMESAMA_BASE}/catalogue/` : `${ANIMESAMA_BASE}/catalogue/?page=${p}`;
       const html = await animeSamaFetch(url);
       const cardRe = /<div class="as-carte as-carte-oeuvre"[^>]*data-url="([^"]*)"[^>]*data-nom="([^"]*)"[^>]*data-img="([^"]*)"[^>]*>/g;
       let m;
+      let nouveaux = 0;
       while ((m = cardRe.exec(html)) !== null) {
         const slug = m[1].replace(/^\/catalogue\//, '').replace(/\/$/, '');
+        // Une même œuvre peut revenir (page d'accueil, pagination décalée) : une seule fois.
+        if (!slug || slug.includes('/') || vus.has(slug)) continue;
+        vus.add(slug);
+        nouveaux++;
         const nom = m[2].replace(/&#039;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
         const img = m[3];
         const thumb = img.replace('/contenu/', '/contenu/thumb/').replace(/\.(jpg|png)$/, '.webp');
@@ -2227,6 +2260,8 @@ async function animeSamaGetCatalogue() {
         if (cardHtml.includes('flag_fr.png')) langs.push('vf');
         animes.push({ slug, title: nom, img, thumb, langs });
       }
+      // Une page sans rien de neuf : la pagination est finie (ou le site a changé).
+      if (!nouveaux) break;
       if (p % 10 === 0) console.log(`[AnimeSama] Catalogue: ${p}/${pageCount} pages (${animes.length} animes)`);
     } catch (e) {
       console.log(`[AnimeSama] Page ${p} error: ${e.message}`);
@@ -2333,7 +2368,7 @@ ipcMain.handle('franime-search', async (_e, query) => {
     const animes = await animeSamaGetCatalogue();
     if (!query) return { ok: true, results: animes.slice(0, 60) };
     const q = query.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-    const scored = animes.map((a) => {
+    let scored = animes.map((a) => {
       const t = a.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       let score = -1;
       if (t.startsWith(q)) score = 1000;
@@ -2346,7 +2381,11 @@ ipcMain.handle('franime-search', async (_e, query) => {
         if (qi === q.length) score = s;
       }
       return { ...a, score };
-    }).filter((a) => a.score > 0).sort((a, b) => b.score - a.score).slice(0, 60);
+    }).filter((a) => a.score > 0).sort((a, b) => b.score - a.score);
+    // Les correspondances approximatives (lettres éparpillées dans un long titre) ne servent
+    // que s'il n'y a aucun titre qui contient vraiment la recherche.
+    if (scored.some((a) => a.score >= 500)) scored = scored.filter((a) => a.score >= 500);
+    scored = scored.slice(0, 60);
     return { ok: true, results: scored };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -2453,7 +2492,7 @@ function franimeDownloadHlsFfmpeg(ffmpeg, m3u8Url, target, key) {
 
   return new Promise((resolve, reject) => {
     const { spawn } = require('child_process');
-    const args = ['-y', '-headers', 'Referer: https://anime-sama.to/\r\n',
+    const args = ['-y', '-headers', `Referer: ${ANIMESAMA_BASE}/\r\n`,
       '-i', m3u8Url, '-c', 'copy', '-bsf:a', 'aac_adtstoasc',
       // Le fichier temporaire finit en « .part » : sans -f, ffmpeg ne saurait pas quel format écrire.
       '-f', 'mp4', '-movflags', '+faststart', partPath];
@@ -2480,7 +2519,7 @@ function franimeDownloadHlsFfmpeg(ffmpeg, m3u8Url, target, key) {
 function hlsFetch(url) {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith('https') ? require('https') : require('http');
-    const req = mod.get(url, { headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://anime-sama.to/' }, timeout: 30000 }, (res) => {
+    const req = mod.get(url, { headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': `${ANIMESAMA_BASE}/` }, timeout: 30000 }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         hlsFetch(res.headers.location).then(resolve, reject);
         return;
@@ -2499,7 +2538,7 @@ function hlsFetch(url) {
 function hlsDownloadSegment(url, ws) {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith('https') ? require('https') : require('http');
-    const req = mod.get(url, { headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://anime-sama.to/' }, timeout: 60000 }, (res) => {
+    const req = mod.get(url, { headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': `${ANIMESAMA_BASE}/` }, timeout: 60000 }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         hlsDownloadSegment(res.headers.location, ws).then(resolve, reject);
         return;
@@ -2610,7 +2649,7 @@ async function franimeDownloadFile(videoUrl, target, key) {
   return new Promise((resolve, reject) => {
     const mod = videoUrl.startsWith('https') ? require('https') : require('http');
     const req = mod.get(videoUrl, {
-      headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://anime-sama.to/' },
+      headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': `${ANIMESAMA_BASE}/` },
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         franimeDownloadFile(res.headers.location, target, key).then(resolve, reject);
@@ -2727,7 +2766,7 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   function headCheck(url) {
     return new Promise((resolve) => {
       const mod = url.startsWith('https') ? require('https') : require('http');
-      const req = mod.request(url, { method: 'HEAD', headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://anime-sama.to/' }, timeout: 8000 }, (res) => {
+      const req = mod.request(url, { method: 'HEAD', headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': `${ANIMESAMA_BASE}/` }, timeout: 8000 }, (res) => {
         const len = parseInt(res.headers['content-length'], 10) || 0;
         const ct = (res.headers['content-type'] || '').toLowerCase();
         res.destroy();
