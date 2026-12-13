@@ -2210,9 +2210,6 @@ function animeSamaResoudreDomaine() {
     req.end();
   });
 }
-let animeSamaCache = null;
-let animeSamaCacheTs = 0;
-
 function animeSamaFetch(urlStr) {
   return new Promise((resolve, reject) => {
     const https = require('https');
@@ -2229,47 +2226,38 @@ function animeSamaFetch(urlStr) {
   });
 }
 
-async function animeSamaGetCatalogue() {
-  if (animeSamaCache && Date.now() - animeSamaCacheTs < 3600000) return animeSamaCache;
-  console.log('[AnimeSama] Loading catalogue...');
-  await animeSamaResoudreDomaine();
+function parseAnimeSamaCards(html) {
+  const cardRe = /<div class="as-carte as-carte-oeuvre"[^>]*data-url="([^"]*)"[^>]*data-nom="([^"]*)"[^>]*data-img="([^"]*)"[^>]*>/g;
   const animes = [];
   const vus = new Set();
-  const pageCount = 100; // on s’arrête avant, dès qu’une page n’apporte rien de neuf
-  for (let p = 1; p <= pageCount; p++) {
-    try {
-      const url = p === 1 ? `${ANIMESAMA_BASE}/catalogue/` : `${ANIMESAMA_BASE}/catalogue/?page=${p}`;
-      const html = await animeSamaFetch(url);
-      const cardRe = /<div class="as-carte as-carte-oeuvre"[^>]*data-url="([^"]*)"[^>]*data-nom="([^"]*)"[^>]*data-img="([^"]*)"[^>]*>/g;
-      let m;
-      let nouveaux = 0;
-      while ((m = cardRe.exec(html)) !== null) {
-        const slug = m[1].replace(/^\/catalogue\//, '').replace(/\/$/, '');
-        // Une même œuvre peut revenir (page d'accueil, pagination décalée) : une seule fois.
-        if (!slug || slug.includes('/') || vus.has(slug)) continue;
-        vus.add(slug);
-        nouveaux++;
-        const nom = m[2].replace(/&#039;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-        const img = m[3];
-        const thumb = img.replace('/contenu/', '/contenu/thumb/').replace(/\.(jpg|png)$/, '.webp');
-        // Detect available languages from flags
-        const cardEnd = html.indexOf('</div></a>', cardRe.lastIndex);
-        const cardHtml = html.substring(cardRe.lastIndex, cardEnd > 0 ? cardEnd : cardRe.lastIndex + 500);
-        const langs = [];
-        if (cardHtml.includes('flag_jp.png')) langs.push('vostfr');
-        if (cardHtml.includes('flag_fr.png')) langs.push('vf');
-        animes.push({ slug, title: nom, img, thumb, langs });
-      }
-      // Une page sans rien de neuf : la pagination est finie (ou le site a changé).
-      if (!nouveaux) break;
-      if (p % 10 === 0) console.log(`[AnimeSama] Catalogue: ${p}/${pageCount} pages (${animes.length} animes)`);
-    } catch (e) {
-      console.log(`[AnimeSama] Page ${p} error: ${e.message}`);
-    }
+  let m;
+  while ((m = cardRe.exec(html)) !== null) {
+    const slug = m[1].replace(/^\/catalogue\//, '').replace(/\/$/, '');
+    if (!slug || slug.includes('/') || vus.has(slug)) continue;
+    vus.add(slug);
+    const nom = m[2].replace(/&#039;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    const img = m[3];
+    const thumb = img.replace('/contenu/', '/contenu/thumb/').replace(/\.(jpg|png)$/, '.webp');
+    const cardEnd = html.indexOf('</div></a>', cardRe.lastIndex);
+    const cardHtml = html.substring(cardRe.lastIndex, cardEnd > 0 ? cardEnd : cardRe.lastIndex + 500);
+    const langs = [];
+    if (cardHtml.includes('flag_jp.png')) langs.push('vostfr');
+    if (cardHtml.includes('flag_fr.png')) langs.push('vf');
+    animes.push({ slug, title: nom, img, thumb, langs });
   }
-  console.log(`[AnimeSama] Catalogue loaded: ${animes.length} animes`);
-  animeSamaCache = animes;
-  animeSamaCacheTs = Date.now();
+  return animes;
+}
+
+async function animeSamaSearch(query) {
+  await animeSamaResoudreDomaine();
+  const params = query ? `?search=${encodeURIComponent(query)}` : '';
+  const url = `${ANIMESAMA_BASE}/catalogue/fragment.php${params}`;
+  console.log(`[AnimeSama] Search: ${url}`);
+  const resp = await animeSamaFetch(url);
+  let html;
+  try { html = JSON.parse(resp).liste || ''; } catch { html = resp; }
+  const animes = parseAnimeSamaCards(html);
+  console.log(`[AnimeSama] Search "${query}": ${animes.length} results`);
   return animes;
 }
 
@@ -2365,28 +2353,8 @@ async function animeSamaGetEpisodes(slug, saisonPath) {
 
 ipcMain.handle('franime-search', async (_e, query) => {
   try {
-    const animes = await animeSamaGetCatalogue();
-    if (!query) return { ok: true, results: animes.slice(0, 60) };
-    const q = query.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-    let scored = animes.map((a) => {
-      const t = a.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-      let score = -1;
-      if (t.startsWith(q)) score = 1000;
-      else if (t.includes(q)) score = 500;
-      else {
-        let qi = 0, consec = 0, s = 0;
-        for (let i = 0; i < t.length && qi < q.length; i++) {
-          if (t[i] === q[qi]) { qi++; consec++; s += 10 + consec; } else { consec = 0; }
-        }
-        if (qi === q.length) score = s;
-      }
-      return { ...a, score };
-    }).filter((a) => a.score > 0).sort((a, b) => b.score - a.score);
-    // Les correspondances approximatives (lettres éparpillées dans un long titre) ne servent
-    // que s'il n'y a aucun titre qui contient vraiment la recherche.
-    if (scored.some((a) => a.score >= 500)) scored = scored.filter((a) => a.score >= 500);
-    scored = scored.slice(0, 60);
-    return { ok: true, results: scored };
+    const animes = await animeSamaSearch(query || '');
+    return { ok: true, results: animes.slice(0, 60) };
   } catch (e) {
     return { ok: false, error: e.message };
   }
@@ -2691,12 +2659,15 @@ async function franimeDownloadFile(videoUrl, target, key) {
   });
 }
 
-ipcMain.handle('franime-start-download', async (_e, params) => {
+const franimeQueue = [];
+let franimeProcessing = false;
+
+function franimeResolveJob(params) {
   const data = loadData();
   const folder = data.watchFolders.find((f) => fs.existsSync(f));
   if (!folder) return { ok: false, error: "Ajoute d'abord un dossier suivi dans Shelf." };
 
-  const { animeTitle, saisonTitle, epIdx, lang, lienId, jeton, embedUrl: preResolvedUrl } = params;
+  const { animeTitle, saisonTitle, epIdx, lang } = params;
   const epNum = epIdx + 1;
   const filename = safeName(`${animeTitle} - ${saisonTitle || 'S01'} - EP${String(epNum).padStart(2, '0')} [${lang.toUpperCase()}]`);
 
@@ -2713,27 +2684,50 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
   const exts = ['.mp4', '.webm'];
   const alreadyExists = exts.some((ext) => fs.existsSync(path.join(destDir, filename + ext)));
-  if (alreadyExists) return { ok: false, error: 'Cet épisode est déjà téléchargé.' };
+  if (alreadyExists) return { ok: false, error: 'Cet épisode est déjà téléchargé.', skip: true };
 
-  if (franimeBrowserWin && !franimeBrowserWin.isDestroyed()) {
-    franimeBrowserWin.focus();
-    return { ok: false, error: 'Ferme d\'abord la fenêtre ouverte.' };
+  return { ok: true, filename, destDir };
+}
+
+async function franimeProcessQueue() {
+  if (franimeProcessing || franimeQueue.length === 0) return;
+  franimeProcessing = true;
+
+  while (franimeQueue.length > 0) {
+    const params = franimeQueue[0];
+    const job = franimeResolveJob(params);
+    if (!job.ok) {
+      franimeQueue.shift();
+      if (!job.skip) sendFranimeEvent({ phase: 'error', key: params._queueKey || '', error: job.error });
+      else sendFranimeEvent({ phase: 'skipped', key: params._queueKey || '', error: job.error });
+      continue;
+    }
+    try {
+      await franimeProcessOne(params, job.filename, job.destDir);
+    } catch (e) {
+      sendFranimeEvent({ phase: 'error', key: job.filename, filename: job.filename, error: e.message });
+    }
+    franimeQueue.shift();
   }
 
-  // Resolve the embed URL via anime-sama API if not pre-resolved
+  franimeProcessing = false;
+  const d = await rescanAll(loadData());
+  sendFranimeEvent({ phase: 'idle', completed: 1, data: d });
+}
+
+async function franimeProcessOne(params, filename, destDir) {
+  const { animeTitle, epIdx, lienId, jeton, embedUrl: preResolvedUrl } = params;
+  const epNum = epIdx + 1;
+
   let embedUrl = preResolvedUrl;
   if (!embedUrl && lienId && jeton) {
-    try {
-      const apiUrl = `${ANIMESAMA_BASE}/api/lien.php?j=${encodeURIComponent(jeton)}&l=${encodeURIComponent(lienId)}`;
-      const resp = await animeSamaFetch(apiUrl);
-      const json = JSON.parse(resp);
-      if (json.u) embedUrl = json.u;
-      else return { ok: false, error: json.erreur || 'Impossible de résoudre le lien' };
-    } catch (e) {
-      return { ok: false, error: `Erreur API: ${e.message}` };
-    }
+    const apiUrl = `${ANIMESAMA_BASE}/api/lien.php?j=${encodeURIComponent(jeton)}&l=${encodeURIComponent(lienId)}`;
+    const resp = await animeSamaFetch(apiUrl);
+    const json = JSON.parse(resp);
+    if (json.u) embedUrl = json.u;
+    else throw new Error(json.erreur || 'Impossible de résoudre le lien');
   }
-  if (!embedUrl) return { ok: false, error: 'Pas d\'URL de lecteur disponible' };
+  if (!embedUrl) throw new Error('Pas d\'URL de lecteur disponible');
   console.log(`[AnimeSama] Embed URL: ${embedUrl}`);
 
   const fraSession = getFranimeSession();
@@ -2762,6 +2756,8 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
   const hlsCandidates = [];
   const tsSegments = [];
   let hlsTimer = null;
+  let jobResolve, jobReject;
+  const jobDone = new Promise((res, rej) => { jobResolve = res; jobReject = rej; });
 
   function headCheck(url) {
     return new Promise((resolve) => {
@@ -2778,6 +2774,11 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     });
   }
 
+  function finishWin() {
+    try { win.close(); } catch {}
+    franimeBrowserWin = null;
+  }
+
   function startDownload(videoUrl) {
     if (downloading) return;
     downloading = true;
@@ -2788,13 +2789,11 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     console.log(`[AnimeSama] >>> DOWNLOADING ${videoUrl.substring(0, 100)} → ${target}`);
 
     franimeDownloadFile(videoUrl, target, filename)
-      .then(async () => {
+      .then(() => {
         console.log(`[AnimeSama] DONE → ${target}`);
         sendFranimeEvent({ phase: 'done', key: filename, filename });
-        try { win.close(); } catch {}
-        franimeBrowserWin = null;
-        const d = await rescanAll(loadData());
-        sendFranimeEvent({ phase: 'idle', completed: 1, data: d });
+        finishWin();
+        jobResolve();
       })
       .catch((e) => {
         console.log(`[AnimeSama] FAIL: ${e.message}`);
@@ -2803,7 +2802,6 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
       });
   }
 
-  // Download a segment using Electron's net module (uses session cookies like the browser)
   function fetchSegmentViaSession(segUrl) {
     const { net } = require('electron');
     return new Promise((resolve, reject) => {
@@ -2833,7 +2831,6 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     const target = path.join(destDir, filename + '.mp4');
     fs.mkdirSync(destDir, { recursive: true });
 
-    // Extract pattern: "seg-1-v1-a1.ts" → prefix="seg-", suffix="-v1-a1.ts?params"
     const parsed = new URL(firstSegUrl);
     const pathPart = parsed.pathname;
     const segMatch = pathPart.match(/(.*\/seg-)(\d+)(-[^/]+\.ts)$/i);
@@ -2869,7 +2866,6 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
             console.log(`[AnimeSama] SEG: segment ${segNum} → empty — end of stream`);
             break;
           }
-          // Skip if response is HTML error page (< 1KB and starts with <)
           if (result.data.length < 1024 && result.data[0] === 0x3C) {
             console.log(`[AnimeSama] SEG: segment ${segNum} → HTML error (${result.data.length} bytes) — end of stream`);
             break;
@@ -2897,13 +2893,11 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
 
       fs.renameSync(partPath, target);
     })()
-    .then(async () => {
-      console.log(`[AnimeSama] DONE → ${target}`);
+    .then(() => {
+      console.log(`[AnimeSama] DONE → ${path.join(destDir, filename + '.mp4')}`);
       sendFranimeEvent({ phase: 'done', key: filename, filename });
-      try { win.close(); } catch {}
-      franimeBrowserWin = null;
-      const d = await rescanAll(loadData());
-      sendFranimeEvent({ phase: 'idle', completed: 1, data: d });
+      finishWin();
+      jobResolve();
     })
     .catch((e) => {
       console.log(`[AnimeSama] FAIL: ${e.message}`);
@@ -3034,26 +3028,23 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     if (hlsTimer) { clearTimeout(hlsTimer); hlsTimer = null; }
     if (!downloading) {
       fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (d, cb2) => cb2({}));
+      jobReject(new Error('Fenêtre fermée avant téléchargement'));
     }
   });
 
   console.log(`[AnimeSama] Loading embed: ${embedUrl}`);
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
 
-  // Auto-click play button after embed loads to trigger HLS segment requests
   win.webContents.on('did-finish-load', () => {
     setTimeout(async () => {
       if (win.isDestroyed() || downloading) return;
       try {
         await win.webContents.executeJavaScript(`
           (function() {
-            // Try common play button selectors
             var btn = document.querySelector('.jw-icon-display, .vjs-big-play-button, .play-button, [aria-label="Play"], button.play, .plyr__control--overlaid, #play-btn');
             if (btn) { btn.click(); return 'clicked play button'; }
-            // Try clicking the video element
             var vid = document.querySelector('video');
             if (vid) { vid.play().catch(function(){}); return 'called video.play()'; }
-            // Try clicking center of the page (some players use an overlay)
             var el = document.elementFromPoint(window.innerWidth/2, window.innerHeight/2);
             if (el) { el.click(); return 'clicked center'; }
             return 'no play target found';
@@ -3061,7 +3052,6 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
         `).then((r) => console.log(`[AnimeSama] Auto-play: ${r}`));
       } catch (e) { console.log(`[AnimeSama] Auto-play error: ${e.message}`); }
     }, 2000);
-    // Second attempt after 5s in case first click showed an ad
     setTimeout(async () => {
       if (win.isDestroyed() || downloading) return;
       try {
@@ -3076,7 +3066,6 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     }, 5000);
   });
 
-  // Also handle iframes — the embed might load the player in a sub-frame
   win.webContents.on('did-frame-finish-load', (_e3, isMain) => {
     if (isMain) return;
     setTimeout(async () => {
@@ -3095,14 +3084,27 @@ ipcMain.handle('franime-start-download', async (_e, params) => {
     }, 3000);
   });
 
-  // Load the embed URL directly — no auth needed for anime-sama
   win.loadURL(embedUrl);
-  return { ok: true, key: filename, browser: true };
+  return jobDone;
+}
+
+ipcMain.handle('franime-start-download', async (_e, params) => {
+  const job = franimeResolveJob(params);
+  if (!job.ok && job.skip) return { ok: false, error: job.error };
+  if (!job.ok) return { ok: false, error: job.error };
+
+  params._queueKey = job.filename;
+  franimeQueue.push(params);
+  sendFranimeEvent({ phase: 'queued', key: job.filename, filename: job.filename, queueSize: franimeQueue.length });
+  franimeProcessQueue();
+  return { ok: true, key: job.filename, queued: true };
 });
 
 ipcMain.handle('franime-cancel-downloads', () => {
+  franimeQueue.length = 0;
   if (franimeBrowserWin && !franimeBrowserWin.isDestroyed()) franimeBrowserWin.close();
   franimeBrowserWin = null;
+  franimeProcessing = false;
   sendFranimeEvent({ phase: 'idle' });
   return true;
 });

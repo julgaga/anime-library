@@ -3458,7 +3458,15 @@ body.no-anim, body.no-anim * {
   background: rgba(255,255,255,0.03);
 }
 .fra-saison-head:hover { background: rgba(255,255,255,0.06); }
-.fra-saison-title { font-size: 14px; font-weight: 600; }
+.fra-saison-title { font-size: 14px; font-weight: 600; flex: 1; }
+.fra-dl-all-btn {
+  background: none; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px;
+  color: var(--text-muted); font-size: 11px; padding: 3px 10px;
+  cursor: pointer; display: flex; align-items: center; gap: 4px;
+  transition: color 0.15s, border-color 0.15s;
+}
+.fra-dl-all-btn:hover { color: var(--text-primary); border-color: rgba(255,255,255,0.3); }
+.fra-dl-all-btn .ico { width: 12px; height: 12px; }
 .fra-saison-count { font-size: 11px; color: var(--text-muted); }
 
 .fra-eps { display: flex; flex-direction: column; }

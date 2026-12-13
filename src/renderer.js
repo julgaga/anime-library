@@ -1155,7 +1155,7 @@ function renderMetaBlock(show) {
     ${meta.description ? `
       <p class="meta-description">${escapeHtml(showOriginalSynopsis ? meta.description : (meta.descriptionFr || meta.description))}</p>
       ${meta.descriptionFr
-        ? `<button class="synopsis-toggle" id="synopsisToggle">${showOriginalSynopsis ? 'Voir la traduction' : 'Voir l’original'}</button>`
+        ? `<button class="synopsis-toggle" id="synopsisToggle">${showOriginalSynopsis ? 'Voir la traduction' : "Voir l'original"}</button>`
         : `<span class="synopsis-note">${meta.translationError ? 'Traduction indisponible : ' + escapeHtml(meta.translationError) : 'Synopsis en anglais'}</span>`}
     ` : ''}
     <div class="detail-buttons">
@@ -1913,13 +1913,13 @@ function updateMarkButton() {
   const button = document.getElementById('markIntroBtn');
   const show = library.shows[playerShowId];
   if (markingStart != null) {
-    button.textContent = 'Fin de l’intro';
+    button.textContent = "Fin de l'intro";
     button.classList.add('marking');
     return;
   }
   button.classList.remove('marking');
   const manual = show && show.introRange;
-  button.textContent = manual ? 'Remarquer l’intro' : 'Marquer l’intro';
+  button.textContent = manual ? "Remarquer l'intro" : "Marquer l'intro";
 }
 
 async function toggleIntroMarking() {
@@ -1927,7 +1927,7 @@ async function toggleIntroMarking() {
 
   if (markingStart == null) {
     markingStart = video.currentTime;
-    setPlayerStatus(`Début d’intro à ${formatTimecode(markingStart)}`);
+    setPlayerStatus(`Début d'intro à ${formatTimecode(markingStart)}`);
     updateMarkButton();
     return;
   }
@@ -3309,8 +3309,13 @@ async function loadAsSearch(query) {
 document.getElementById('franimeSearchBtn').addEventListener('click', () => {
   loadAsSearch(document.getElementById('franimeSearch').value.trim());
 });
+let asSearchTimer = null;
+document.getElementById('franimeSearch').addEventListener('input', (e) => {
+  clearTimeout(asSearchTimer);
+  asSearchTimer = setTimeout(() => loadAsSearch(e.target.value.trim()), 250);
+});
 document.getElementById('franimeSearch').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') loadAsSearch(e.target.value.trim());
+  if (e.key === 'Enter') { clearTimeout(asSearchTimer); loadAsSearch(e.target.value.trim()); }
 });
 
 document.getElementById('franimeResults').addEventListener('click', (e) => {
@@ -3390,10 +3395,13 @@ function renderAsDetail() {
         epsHtml = rows.join('');
       }
     }
+    const hasEps = open && !s.disabled && asSaisonEps[s.path] && !asSaisonEps[s.path].loading && !asSaisonEps[s.path].error;
+    const dlAllBtn = hasEps ? `<button class="fra-dl-all-btn" data-frasaison="${idx}" title="Tout telecharger">${icon('download')} Tout</button>` : '';
     return `
       <div class="fra-saison">
         <div class="fra-saison-head" data-frasaison="${idx}">
           <span class="fra-saison-title">${escapeHtml(s.title)}${disabled}</span>
+          ${dlAllBtn}
         </div>
         ${open ? `<div class="fra-eps">${epsHtml}</div>` : ''}
       </div>`;
@@ -3444,10 +3452,8 @@ function renderAsEp(slug, saison, saisonIdx, epIdx, data) {
       langButtons.push(`<span class="fra-status ok">${icon('check')} ${label}</span>`);
     } else if (status === 'busy') {
       langButtons.push(`<span class="fra-status busy">${label}…</span>`);
-    } else if (lecteurCount > 1) {
-      langButtons.push(`<button class="fra-lang-btn" data-fraep="${epIdx}" data-frasaison="${saisonIdx}" data-fralang="${lang}">${label}</button>`);
     } else {
-      langButtons.push(`<button class="fra-lang-btn" data-fraep="${epIdx}" data-frasaison="${saisonIdx}" data-fralang="${lang}" data-lecteur="1">${label}</button>`);
+      langButtons.push(`<button class="fra-lang-btn" data-fraep="${epIdx}" data-frasaison="${saisonIdx}" data-fralang="${lang}" data-lecteur="${bestLecteur(ld, epIdx)}">${label}</button>`);
     }
   }
 
@@ -3463,8 +3469,39 @@ function renderAsEp(slug, saison, saisonIdx, epIdx, data) {
 }
 
 document.getElementById('franimeDetail').addEventListener('click', async (e) => {
+  const dlAllBtn = e.target.closest('.fra-dl-all-btn');
+  if (dlAllBtn && asAnimeCache) {
+    sfx.click();
+    const saisonIdx = parseInt(dlAllBtn.dataset.frasaison, 10);
+    const saison = asAnimeCache.saisons[saisonIdx];
+    if (!saison) return;
+    const saisonData = asSaisonEps[saison.path];
+    if (!saisonData || saisonData.loading || saisonData.error) return;
+    const langs = saisonData.availLangs || [saisonData.currentLang || 'vostfr'];
+    const lang = langs[0];
+    const ld = (saisonData.langData || {})[lang];
+    if (!ld) return;
+    const epCount = ld.allEps && ld.allEps[1] ? ld.allEps[1].length : 0;
+    let queued = 0;
+    for (let i = 0; i < epCount; i++) {
+      const key = asEpKey(asAnimeCache.slug, saison.path, i, lang);
+      if (asDownloads.done.has(key)) continue;
+      const lecteur = bestLecteur(ld, i);
+      const lienRaw = ld.allEps && ld.allEps[lecteur] ? ld.allEps[lecteur][i] : '';
+      const lienId = lienRaw.startsWith('lien:') ? lienRaw.split(':')[1] : '';
+      await window.api.franimeStartDownload({
+        animeTitle: asAnimeCache.title || asAnimeCache.slug.replace(/-/g, ' '),
+        saisonTitle: saison.title || `S${String(saisonIdx + 1).padStart(2, '0')}`,
+        epIdx: i, lang, lienId, jeton: ld.jeton || '',
+        embedUrl: lienRaw.startsWith('http') ? lienRaw : '',
+      });
+      queued++;
+    }
+    return;
+  }
+
   const saisonHead = e.target.closest('.fra-saison-head');
-  if (saisonHead && !e.target.closest('.fra-lang-btn')) {
+  if (saisonHead && !e.target.closest('.fra-lang-btn') && !e.target.closest('.fra-dl-all-btn')) {
     const idx = parseInt(saisonHead.dataset.frasaison, 10);
     if (asOpenSaisons.has(idx)) {
       asOpenSaisons.delete(idx);
@@ -3489,13 +3526,33 @@ document.getElementById('franimeDetail').addEventListener('click', async (e) => 
     const langEpData = (saisonData.langData || {})[lang];
     if (!langEpData) return;
 
-    if (langBtn.dataset.lecteur) {
-      startAsDownload(asAnimeCache, saison, saisonIdx, epIdx, lang, parseInt(langBtn.dataset.lecteur, 10), langEpData);
-    } else {
-      showAsLecteurPicker(langBtn, asAnimeCache, saison, saisonIdx, epIdx, lang, langEpData);
-    }
+    const lecteur = langBtn.dataset.lecteur ? parseInt(langBtn.dataset.lecteur, 10) : bestLecteur(langEpData, epIdx);
+    startAsDownload(asAnimeCache, saison, saisonIdx, epIdx, lang, lecteur, langEpData);
   }
 });
+
+function bestLecteur(ld, epIdx) {
+  const count = ld.lecteurCount || 1;
+  if (count <= 1) return 1;
+  const infos = ld.lecteursInfos || {};
+  const meta = ld.meta || {};
+  const candidates = [];
+  for (let n = 1; n <= count; n++) {
+    const lienRaw = ld.allEps && ld.allEps[n] ? ld.allEps[n][epIdx] : '';
+    if (!lienRaw) continue;
+    const lienId = lienRaw.startsWith('lien:') ? lienRaw.split(':')[1] : '';
+    const domains = lienId && meta[lienId] ? meta[lienId] : [];
+    const domain = domains[0] || '';
+    const info = domain ? infos[domain] : null;
+    candidates.push({ n, hd: !!(info && info.hd), domain });
+  }
+  if (candidates.length === 0) return 1;
+  if (candidates.length === 1) return candidates[0].n;
+  const hdOnes = candidates.filter((c) => c.hd);
+  if (hdOnes.length === 1) return hdOnes[0].n;
+  if (hdOnes.length > 1) return hdOnes[0].n;
+  return candidates[0].n;
+}
 
 function showAsLecteurPicker(anchor, anime, saison, saisonIdx, epIdx, lang, ld) {
   document.querySelectorAll('.fra-lecteur-picker').forEach((el) => el.remove());
@@ -3574,7 +3631,11 @@ function renderAsDownloads() {
     const pct = dl.total ? Math.min(100, Math.round((dl.received / dl.total) * 100)) : 0;
     let iconName, meta, cls = '';
 
-    if (dl.phase === 'browser') {
+    if (dl.phase === 'queued') {
+      iconName = 'calendar';
+      meta = 'En attente…';
+      cls = '';
+    } else if (dl.phase === 'browser') {
       iconName = 'external';
       meta = 'Chargement du lecteur…';
       cls = 'active';
@@ -3602,7 +3663,7 @@ function renderAsDownloads() {
 
     const track = dl.phase === 'downloading'
       ? `<div class="fra-dl-track"><div class="fra-dl-fill" style="width:${pct}%"></div></div>` : '';
-    const dismiss = dl.phase === 'done' || dl.phase === 'error'
+    const dismiss = dl.phase === 'done' || dl.phase === 'error' || dl.phase === 'queued'
       ? `<button class="fra-dl-dismiss" data-fradismiss="${i}" title="Retirer">${icon('close')}</button>` : '';
 
     return `<div class="fra-dl ${cls}">
@@ -3627,12 +3688,17 @@ document.getElementById('franimeDownloads').addEventListener('click', (e) => {
 
 function updateAsButton() {
   const active = asHistory.find((dl) => dl.phase === 'downloading' || dl.phase === 'browser');
+  const queued = asHistory.filter((dl) => dl.phase === 'queued').length;
+  const qSuffix = queued > 0 ? ` (+${queued})` : '';
   if (active && active.phase === 'downloading' && active.total) {
     const pct = Math.min(100, Math.round((active.received / active.total) * 100));
-    document.getElementById('franimeBtnLabel').textContent = `Anime-Sama · ${pct} %`;
+    document.getElementById('franimeBtnLabel').textContent = `Anime-Sama · ${pct} %${qSuffix}`;
     document.getElementById('franimeBtn').classList.toggle('busy', true);
   } else if (active) {
-    document.getElementById('franimeBtnLabel').textContent = 'Anime-Sama · …';
+    document.getElementById('franimeBtnLabel').textContent = `Anime-Sama · …${qSuffix}`;
+    document.getElementById('franimeBtn').classList.toggle('busy', true);
+  } else if (queued > 0) {
+    document.getElementById('franimeBtnLabel').textContent = `Anime-Sama · ${queued} en attente`;
     document.getElementById('franimeBtn').classList.toggle('busy', true);
   } else {
     document.getElementById('franimeBtnLabel').textContent = 'Anime-Sama';
@@ -3663,7 +3729,14 @@ window.api.onFranimeEvent((event) => {
     return;
   }
 
-  if (event.phase === 'browser') {
+  if (event.phase === 'queued') {
+    const dl = findOrCreateDl(event.key, event.filename);
+    dl.phase = 'queued';
+  } else if (event.phase === 'skipped') {
+    d.done.add(event.key || '');
+    const dl = findOrCreateDl(event.key, event.filename);
+    dl.phase = 'done'; dl.error = event.error || '';
+  } else if (event.phase === 'browser') {
     d.current = event.key;
     const dl = findOrCreateDl(event.key, event.filename);
     dl.phase = 'browser';
