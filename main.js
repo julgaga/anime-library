@@ -2210,10 +2210,11 @@ function animeSamaResoudreDomaine() {
     req.end();
   });
 }
-function animeSamaFetch(urlStr) {
+function animeSamaFetch(urlStr, extraHeaders) {
   return new Promise((resolve, reject) => {
     const https = require('https');
-    https.get(urlStr, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' } }, (res) => {
+    const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', ...extraHeaders };
+    https.get(urlStr, { headers }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         return animeSamaFetch(res.headers.location).then(resolve, reject);
       }
@@ -2253,7 +2254,7 @@ async function animeSamaSearch(query) {
   const params = query ? `?search=${encodeURIComponent(query)}` : '';
   const url = `${ANIMESAMA_BASE}/catalogue/fragment.php${params}`;
   console.log(`[AnimeSama] Search: ${url}`);
-  const resp = await animeSamaFetch(url);
+  const resp = await animeSamaFetch(url, { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' });
   let html;
   try { html = JSON.parse(resp).liste || ''; } catch { html = resp; }
   const animes = parseAnimeSamaCards(html);
