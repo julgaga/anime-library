@@ -2118,6 +2118,24 @@ async function confirmDelete(message, detail) {
   return result.response === 1;
 }
 
+ipcMain.handle('delete-episodes', async (event, showId, episodePaths) => {
+  const data = loadData();
+  const show = data.shows[showId];
+  if (!show || !episodePaths || episodePaths.length === 0) return { data, cancelled: true };
+
+  const names = episodePaths.map((p) => path.basename(p));
+  const ok = await confirmDelete(
+    `Supprimer ${episodePaths.length} episode(s) ?`,
+    names.join('\n')
+  );
+  if (!ok) return { data, cancelled: true };
+
+  episodePaths.forEach((p) => {
+    try { fs.unlinkSync(p); } catch {}
+  });
+  return { data: await rescanAll(data), cancelled: false };
+});
+
 ipcMain.handle('delete-show', async (event, showId) => {
   const data = loadData();
   const show = data.shows[showId];

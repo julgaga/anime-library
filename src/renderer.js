@@ -1300,7 +1300,17 @@ function buildEpisodeRow(show, ep, idx, grouped) {
     <span class="ep-resume ${ep.resumeAt ? 'set' : ''}" title="Cliquer pour noter où tu t'es arrêté">${ep.resumeAt ? icon('play', 'solid') + ' ' + escapeHtml(ep.resumeAt) : '+ reprise'}</span>
     <span class="ep-play" title="Lire">${icon('play', 'solid')}</span>
     <span class="ep-ext" title="Ouvrir dans le lecteur externe">${icon('external')}</span>
+    <span class="ep-delete" title="Supprimer cet episode">${icon('trash')}</span>
   `;
+
+  row.querySelector('.ep-delete').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const result = await window.api.deleteEpisodes(show.id, [ep.path]);
+    if (!result.cancelled) {
+      Object.assign(library, result.data);
+      render();
+    }
+  });
 
   row.querySelector('.ep-checkbox').addEventListener('click', async (e) => {
     e.stopPropagation();

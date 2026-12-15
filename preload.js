@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('api', {
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   exportLibrary: () => ipcRenderer.invoke('export-library'),
   importLibrary: () => ipcRenderer.invoke('import-library'),
+  deleteEpisodes: (showId, paths) => ipcRenderer.invoke('delete-episodes', showId, paths),
   deleteShow: (showId) => ipcRenderer.invoke('delete-show', showId),
   deleteWatchedInShow: (showId) => ipcRenderer.invoke('delete-watched-in-show', showId),
   deleteAllWatched: () => ipcRenderer.invoke('delete-all-watched'),
