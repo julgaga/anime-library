@@ -3331,8 +3331,9 @@ function renderCart() {
   const list = document.getElementById('fraCartList');
   const empty = document.getElementById('fraCartEmpty');
   const actions = document.getElementById('fraCartActions');
+  const hasDownloads = asHistory.length > 0;
   if (asCart.length === 0) {
-    empty.classList.remove('hidden');
+    empty.classList.toggle('hidden', hasDownloads);
     actions.classList.add('hidden');
     list.innerHTML = '';
     return;

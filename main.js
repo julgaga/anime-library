@@ -2800,15 +2800,16 @@ async function franimeProcessOne(params, filename, destDir) {
 
   const fraSession = getFranimeSession();
   const win = new BrowserWindow({
-    width: 1000, height: 700, show: false,
+    width: 800, height: 600, x: -9999, y: -9999,
     title: `Anime-Sama — ${animeTitle} EP${epNum}`,
-    autoHideMenuBar: true,
+    autoHideMenuBar: true, skipTaskbar: true,
     webPreferences: {
       session: fraSession,
       nodeIntegration: false, contextIsolation: true,
       sandbox: false, webSecurity: false,
     },
   });
+  win.minimize();
   franimeBrowserWin = win;
 
   win.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
