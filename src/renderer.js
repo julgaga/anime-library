@@ -3742,11 +3742,12 @@ async function startAsDownload(anime, saison, saisonIdx, epIdx, lang, lecteurNum
 
 function renderAsDownloads() {
   const container = document.getElementById('franimeDownloads');
+  const emptyMsg = document.getElementById('fraCartEmpty');
   if (asHistory.length === 0) {
-    container.classList.add('hidden');
+    container.innerHTML = '';
     return;
   }
-  container.classList.remove('hidden');
+  if (emptyMsg) emptyMsg.classList.add('hidden');
 
   container.innerHTML = asHistory.map((dl, i) => {
     const pct = dl.total ? Math.min(100, Math.round((dl.received / dl.total) * 100)) : 0;
