@@ -2428,7 +2428,6 @@ const AD_DOMAIN_PATTERNS = [
   /trk\.cpmrevenuegate\./i, /revenuenetwork\./i,
   /disqus\.com/i, /sharethis\.com/i, /addthis\.com/i,
   /cdn\.onesignal\.com/i, /pushnami\.com/i,
-  /tracker\./i, /tracking\./i, /pixel\./i,
   /cdn\.cxense\.com/i, /scorecardresearch\.com/i, /quantserve\.com/i,
   /hotjar\.com/i, /mouseflow\.com/i, /fullstory\.com/i,
   /whos\.amung\.us/i, /statcounter\.com/i,
@@ -2437,22 +2436,21 @@ const AD_DOMAIN_PATTERNS = [
   /dolohen\./i, /dolehen\./i, /thaudray\./i, /gldrdr\./i, /yandex\.ru\/ads/i,
   /notifpush\./i, /pushnotifications\./i, /sspush\./i,
   /meetrics\./i, /aniview\.com/i, /vidoomy\.com/i,
-  /prebid/i, /bidswitch/i, /openx\./i, /indexexchange\./i,
+  /prebid\.org/i, /bidswitch\.net/i, /openx\.net/i, /indexexchange\.com/i,
 ];
 
 const AD_URL_PATTERNS = [
   /\/ads?\//i, /\/adserv/i, /\/advert/i, /\/adchoice/i,
-  /\/popup\./i, /\/popunder\./i, /\/pop\./i,
+  /\/popup\./i, /\/popunder\./i,
   /\/banner[s]?\//i, /\/sponsor/i,
-  /[?&]ad[_=]/i, /[?&]click[_=]/i,
   /\/vast\//i, /\/vpaid\//i, /\/vmap\//i,
-  /\.gif\?.*click/i,
 ];
 
 function isAdUrl(url) {
+  if (isKnownVideoHost(url)) return false;
   try {
     const hostname = new URL(url).hostname;
-    if (AD_DOMAIN_PATTERNS.some((p) => p.test(hostname) || p.test(url))) return true;
+    if (AD_DOMAIN_PATTERNS.some((p) => p.test(hostname))) return true;
   } catch {}
   return AD_URL_PATTERNS.some((p) => p.test(url));
 }
@@ -3191,6 +3189,17 @@ async function franimeProcessOne(params, filename, destDir) {
       } catch (e) {}
     }, 3000);
   });
+
+  // Timeout de sécurité : si rien ne se passe après 90s, on abandonne cet épisode
+  const safetyTimeout = setTimeout(() => {
+    if (win.isDestroyed() || downloading) return;
+    console.log('[AnimeSama] TIMEOUT: 90s sans téléchargement, abandon');
+    sendFranimeEvent({ phase: 'error', key: filename, filename, error: 'Timeout — lecteur non chargé' });
+    finishWin();
+    jobReject(new Error('Timeout: lecteur non chargé après 90s'));
+  }, 90000);
+  const origFinish = finishWin;
+  finishWin = () => { clearTimeout(safetyTimeout); origFinish(); };
 
   win.loadURL(embedUrl);
   return jobDone;
