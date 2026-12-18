@@ -3440,6 +3440,7 @@ function asEpKey(slug, saisonPath, epIdx, lang) {
 }
 
 function renderAsEp(slug, saison, saisonIdx, epIdx, data) {
+  const absNum = saison.startEp ? saison.startEp + epIdx : epIdx + 1;
   const langs = data.availLangs || [data.currentLang || 'vostfr'];
   const langButtons = [];
   const errors = [];
@@ -3470,8 +3471,8 @@ function renderAsEp(slug, saison, saisonIdx, epIdx, data) {
   const errorLine = errors.length ? `<div class="cloud-ep-error">${escapeHtml(errors[0])}</div>` : '';
   return `
     <div class="fra-ep">
-      <span class="fra-ep-num">EP${String(epIdx + 1).padStart(2, '0')}</span>
-      <span class="fra-ep-title">Episode ${epIdx + 1}</span>
+      <span class="fra-ep-num">EP${String(absNum).padStart(2, '0')}</span>
+      <span class="fra-ep-title">Episode ${absNum}</span>
       <div class="fra-ep-action">
         <div class="fra-ep-langs">${langButtons.join('')}</div>
       </div>
@@ -3504,6 +3505,7 @@ document.getElementById('franimeDetail').addEventListener('click', async (e) => 
         saisonTitle: saison.title || `S${String(saisonIdx + 1).padStart(2, '0')}`,
         epIdx: i, lang, lienId, jeton: ld.jeton || '',
         embedUrl: lienRaw.startsWith('http') ? lienRaw : '',
+        startEp: saison.startEp || null,
       });
       queued++;
     }
@@ -3622,6 +3624,7 @@ async function startAsDownload(anime, saison, saisonIdx, epIdx, lang, lecteurNum
     lienId,
     jeton: ld.jeton || '',
     embedUrl: lienRaw.startsWith('http') ? lienRaw : '',
+    startEp: saison.startEp || null,
   });
   if (res && !res.ok && res.error) {
     asDownloads.errors.set(key, res.error);

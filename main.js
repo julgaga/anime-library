@@ -2290,13 +2290,15 @@ async function animeSamaGetAnimeDetail(slug) {
   let m;
   while ((m = pRe.exec(html)) !== null) {
     if (m[1] === 'nom' || m[1] === 'url') continue;
-    saisons.push({ title: m[1], path: m[2] });
+    const epRange = m[1].match(/\[(?:Episode|Ep\.?)\s*(\d+)\s*[àa-]\s*(\d+)\]/i);
+    saisons.push({ title: m[1], path: m[2], startEp: epRange ? parseInt(epRange[1], 10) : null });
   }
   // Commented out seasons (explicitly in /* ... */)
   const cRe = /\/\*\s*panneauAnime\("([^"]*)",\s*"([^"]*)"\)\s*\*\//g;
   while ((m = cRe.exec(html)) !== null) {
     if (m[1] === 'nom' || m[1] === 'url') continue;
-    saisons.push({ title: m[1] + ' (indisponible)', path: m[2], disabled: true });
+    const epRange2 = m[1].match(/\[(?:Episode|Ep\.?)\s*(\d+)\s*[àa-]\s*(\d+)\]/i);
+    saisons.push({ title: m[1] + ' (indisponible)', path: m[2], disabled: true, startEp: epRange2 ? parseInt(epRange2[1], 10) : null });
   }
   // Extract title from page
   const titleMatch = html.match(/<h1[^>]*class="oe-titre"[^>]*>([^<]+)<\/h1>/);
@@ -2406,6 +2408,53 @@ let franimeBrowserWin = null;
 
 function getFranimeSession() {
   return session.fromPartition('persist:franime');
+}
+
+// Ad-blocker patterns for the anime download browser window
+const AD_DOMAIN_PATTERNS = [
+  /doubleclick\.net/i, /googlesyndication\.com/i, /googleadservices\.com/i,
+  /google-analytics\.com/i, /googletagmanager\.com/i, /googletagservices\.com/i,
+  /adservice\.google\./i, /pagead2\.googlesyndication\./i,
+  /amazon-adsystem\.com/i, /ads\.yahoo\.com/i,
+  /facebook\.com\/tr/i, /connect\.facebook\.net/i,
+  /adsrvr\.org/i, /adnxs\.com/i, /rubiconproject\.com/i, /pubmatic\.com/i,
+  /casalemedia\.com/i, /criteo\./i, /outbrain\.com/i, /taboola\.com/i,
+  /popads\.net/i, /popcash\.net/i, /propellerads\./i, /pushance\.com/i,
+  /juicyads\.com/i, /exoclick\.com/i, /trafficjunky\.com/i,
+  /adsterra\./i, /hilltopads\.com/i, /clickadu\.com/i,
+  /betterads\.org/i, /ad-maven\.com/i, /admaven\./i,
+  /tsyndicate\.com/i, /a-ads\.com/i,
+  /popunder\./i, /clickaine\./i, /monetag\./i, /profitablegatecpm\./i,
+  /trk\.cpmrevenuegate\./i, /revenuenetwork\./i,
+  /disqus\.com/i, /sharethis\.com/i, /addthis\.com/i,
+  /cdn\.onesignal\.com/i, /pushnami\.com/i,
+  /tracker\./i, /tracking\./i, /pixel\./i,
+  /cdn\.cxense\.com/i, /scorecardresearch\.com/i, /quantserve\.com/i,
+  /hotjar\.com/i, /mouseflow\.com/i, /fullstory\.com/i,
+  /whos\.amung\.us/i, /statcounter\.com/i,
+  /adf\.ly/i, /bc\.vc/i, /sh\.st/i, /linkvertise\./i,
+  /jads\.co/i, /juicycodes\./i,
+  /dolohen\./i, /dolehen\./i, /thaudray\./i, /gldrdr\./i, /yandex\.ru\/ads/i,
+  /notifpush\./i, /pushnotifications\./i, /sspush\./i,
+  /meetrics\./i, /aniview\.com/i, /vidoomy\.com/i,
+  /prebid/i, /bidswitch/i, /openx\./i, /indexexchange\./i,
+];
+
+const AD_URL_PATTERNS = [
+  /\/ads?\//i, /\/adserv/i, /\/advert/i, /\/adchoice/i,
+  /\/popup\./i, /\/popunder\./i, /\/pop\./i,
+  /\/banner[s]?\//i, /\/sponsor/i,
+  /[?&]ad[_=]/i, /[?&]click[_=]/i,
+  /\/vast\//i, /\/vpaid\//i, /\/vmap\//i,
+  /\.gif\?.*click/i,
+];
+
+function isAdUrl(url) {
+  try {
+    const hostname = new URL(url).hostname;
+    if (AD_DOMAIN_PATTERNS.some((p) => p.test(hostname) || p.test(url))) return true;
+  } catch {}
+  return AD_URL_PATTERNS.some((p) => p.test(url));
 }
 
 const ANIMESAMA_VIDEO_HOSTS = [
@@ -2686,8 +2735,8 @@ function franimeResolveJob(params) {
   const folder = data.watchFolders.find((f) => fs.existsSync(f));
   if (!folder) return { ok: false, error: "Ajoute d'abord un dossier suivi dans Shelf." };
 
-  const { animeTitle, saisonTitle, epIdx, lang } = params;
-  const epNum = epIdx + 1;
+  const { animeTitle, saisonTitle, epIdx, lang, startEp } = params;
+  const epNum = startEp ? startEp + epIdx : epIdx + 1;
   const filename = safeName(`${animeTitle} - ${saisonTitle || 'S01'} - EP${String(epNum).padStart(2, '0')} [${lang.toUpperCase()}]`);
 
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -2764,6 +2813,12 @@ async function franimeProcessOne(params, filename, destDir) {
   franimeBrowserWin = win;
 
   win.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+
+  // Block popup windows (ads opening new tabs/windows)
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    console.log(`[AnimeSama] BLOCKED popup → ${url.substring(0, 150)}`);
+    return { action: 'deny' };
+  });
 
   win.webContents.on('did-navigate', (_e2, url) => console.log(`[AnimeSama] NAV → ${url}`));
   win.webContents.on('did-fail-load', (_e2, code, desc, url) => console.log(`[AnimeSama] FAIL-LOAD ${code} ${desc} → ${url}`));
@@ -3012,6 +3067,12 @@ async function franimeProcessOne(params, filename, destDir) {
   fraSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, cb) => {
     if (details.resourceType === 'mainFrame') return cb({});
 
+    // Ad blocker: block known ad/tracking domains and URL patterns
+    if (isAdUrl(details.url)) {
+      console.log(`[AnimeSama] AD-BLOCK → ${details.url.substring(0, 100)}`);
+      return cb({ cancel: true });
+    }
+
     // Let HLS/TS URLs from known hosts through even during download (for candidate collection)
     const knownHost = isKnownVideoHost(details.url);
     const isHlsOrTs = /\.m3u8(\?|$)|\/hls\/|seg-\d+[^/]*\.ts(\?|$)/i.test(details.url);
@@ -3055,6 +3116,33 @@ async function franimeProcessOne(params, filename, destDir) {
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
 
   win.webContents.on('did-finish-load', () => {
+    // Inject ad-removal CSS + JS to strip overlays, fake buttons, and ad containers
+    if (!win.isDestroyed()) {
+      win.webContents.insertCSS(`
+        [class*="ad-"], [class*="ads-"], [id*="ad-"], [id*="ads-"],
+        [class*="popup"], [class*="overlay"]:not(video):not([class*="player"]),
+        [class*="banner"], [class*="sponsor"],
+        iframe[src*="ad"], iframe[src*="pop"], iframe[src*="banner"],
+        div[onclick]:not([class*="play"]):not([class*="player"]),
+        a[target="_blank"][href*="?"] { display: none !important; pointer-events: none !important; }
+      `).catch(() => {});
+      win.webContents.executeJavaScript(`
+        (function() {
+          // Remove onclick handlers on body/document that open ad tabs
+          document.body.removeAttribute('onclick');
+          // Kill ad-opening event listeners via overlay div
+          var cover = document.createElement('style');
+          cover.textContent = '[class*="popunder"], [class*="preroll"], [class*="adblock"] { display:none!important; }';
+          document.head.appendChild(cover);
+          // Remove elements that look like ad overlays
+          document.querySelectorAll('div[onclick], a[onclick]').forEach(function(el) {
+            var r = el.getBoundingClientRect();
+            if (r.width > 300 && r.height > 200 && !el.querySelector('video')) el.remove();
+          });
+        })()
+      `).catch(() => {});
+    }
+
     setTimeout(async () => {
       if (win.isDestroyed() || downloading) return;
       try {
