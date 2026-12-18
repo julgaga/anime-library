@@ -2809,10 +2809,10 @@ async function franimeProcessOne(params, filename, destDir) {
       sandbox: false, webSecurity: false,
     },
   });
-  win.once('ready-to-show', () => win.show());
   franimeBrowserWin = win;
 
   win.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+  win.webContents.setAudioMuted(true);
 
   // Block popup windows (ads opening new tabs/windows)
   win.webContents.setWindowOpenHandler(({ url }) => {

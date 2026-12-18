@@ -3528,6 +3528,7 @@ body.no-anim, body.no-anim * {
 }
 .fra-status.ok { color: #45d6a4; background: rgba(23,195,162,0.12); }
 .fra-status.busy { color: #fff; background: var(--grad-e); }
+.fra-status.carted { color: #f0c040; background: rgba(240,192,64,0.12); }
 
 .fra-loading { text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 13px; }
 .fra-empty { text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 13px; }
@@ -3561,6 +3562,48 @@ body.no-anim, body.no-anim * {
 }
 .fra-dl-dismiss:hover { opacity: 1; }
 
+/* ---------- Franime tabs ---------- */
+.fra-tabs {
+  display: flex; gap: 4px; margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0;
+}
+.fra-tab {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  padding: 8px 14px; font-size: 13px; font-weight: 600;
+  border-bottom: 2px solid transparent; transition: all 0.15s;
+  display: flex; align-items: center; gap: 6px;
+}
+.fra-tab .ico { width: 14px; height: 14px; }
+.fra-tab:hover { color: var(--text); }
+.fra-tab.active { color: var(--text); border-bottom-color: var(--grad-e); }
+.fra-badge {
+  background: var(--grad-e); color: #fff; font-size: 10px; font-weight: 700;
+  min-width: 18px; height: 18px; line-height: 18px; text-align: center;
+  border-radius: 9px; padding: 0 5px; display: inline-block;
+}
+
+/* ---------- Cart ---------- */
+.fra-cart-list { display: flex; flex-direction: column; gap: 2px; }
+.fra-cart-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-radius: 6px;
+  background: var(--card); font-size: 13px;
+}
+.fra-cart-item:hover { background: var(--card-hover, var(--line)); }
+.fra-cart-info { flex: 1; min-width: 0; }
+.fra-cart-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fra-cart-sub { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+.fra-cart-remove {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  opacity: 0.4; transition: opacity 0.15s; padding: 2px;
+}
+.fra-cart-remove:hover { opacity: 1; color: #f4854c; }
+.fra-cart-remove .ico { width: 14px; height: 14px; }
+.fra-cart-actions {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 0; gap: 8px;
+}
 
 /* ---------- Mises à jour ---------- */
 .update-banner { gap: 12px; }

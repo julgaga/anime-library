@@ -3262,6 +3262,7 @@ let asOpenSaisons = new Set();
 let asSaisonEps = {};      // saisonPath → episode data from backend
 const asDownloads = { current: null, done: new Set(), errors: new Map() };
 const asHistory = [];
+const asCart = [];          // { animeTitle, slug, saisonTitle, saisonPath, epIdx, absNum, lang, startEp, lecteur, ld }
 
 function openFranime() {
   document.getElementById('franimeOverlay').classList.remove('hidden');
@@ -3269,6 +3270,119 @@ function openFranime() {
   sfx.open();
   if (!document.getElementById('franimeResults').innerHTML) loadAsSearch('');
 }
+
+// --- Tab switching ---
+document.querySelectorAll('.fra-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.fra-tab').forEach((t) => t.classList.remove('active'));
+    tab.classList.add('active');
+    const target = tab.dataset.fratab;
+    document.getElementById('fraCatalogueTab').classList.toggle('hidden', target !== 'catalogue');
+    document.getElementById('fraCartTab').classList.toggle('hidden', target !== 'cart');
+    if (target === 'cart') renderCart();
+  });
+});
+
+function switchToCartTab() {
+  document.querySelectorAll('.fra-tab').forEach((t) => t.classList.remove('active'));
+  document.querySelector('[data-fratab="cart"]').classList.add('active');
+  document.getElementById('fraCatalogueTab').classList.add('hidden');
+  document.getElementById('fraCartTab').classList.remove('hidden');
+  renderCart();
+}
+
+function addToCart(anime, saison, saisonIdx, epIdx, lang, lecteur, ld) {
+  const absNum = saison.startEp ? saison.startEp + epIdx : epIdx + 1;
+  const key = `${anime.slug}:${saison.path}:${epIdx}:${lang}`;
+  if (asCart.some((c) => c.key === key)) return;
+  if (asDownloads.done.has(key)) return;
+  asCart.push({
+    key, animeTitle: anime.title || anime.slug.replace(/-/g, ' '),
+    slug: anime.slug,
+    saisonTitle: saison.title || `S${String(saisonIdx + 1).padStart(2, '0')}`,
+    saisonPath: saison.path, epIdx, absNum, lang,
+    startEp: saison.startEp || null,
+    lecteur, ld,
+  });
+  sfx.click();
+  updateCartBadge();
+  renderAsDetail();
+}
+
+function removeFromCart(key) {
+  const idx = asCart.findIndex((c) => c.key === key);
+  if (idx >= 0) asCart.splice(idx, 1);
+  updateCartBadge();
+  renderCart();
+  renderAsDetail();
+}
+
+function updateCartBadge() {
+  const badge = document.getElementById('fraCartBadge');
+  if (asCart.length > 0) {
+    badge.textContent = asCart.length;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
+
+function renderCart() {
+  const list = document.getElementById('fraCartList');
+  const empty = document.getElementById('fraCartEmpty');
+  const actions = document.getElementById('fraCartActions');
+  if (asCart.length === 0) {
+    empty.classList.remove('hidden');
+    actions.classList.add('hidden');
+    list.innerHTML = '';
+    return;
+  }
+  empty.classList.add('hidden');
+  actions.classList.remove('hidden');
+  list.innerHTML = asCart.map((item) => `
+    <div class="fra-cart-item" data-cartkey="${escapeHtml(item.key)}">
+      <div class="fra-cart-info">
+        <div class="fra-cart-title">${escapeHtml(item.animeTitle)}</div>
+        <div class="fra-cart-sub">${escapeHtml(item.saisonTitle)} · EP${String(item.absNum).padStart(2, '0')} · ${item.lang.toUpperCase()}</div>
+      </div>
+      <button class="fra-cart-remove" data-cartremove="${escapeHtml(item.key)}" title="Retirer">${icon('close')}</button>
+    </div>
+  `).join('');
+}
+
+document.getElementById('fraCartList').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-cartremove]');
+  if (btn) removeFromCart(btn.dataset.cartremove);
+});
+
+document.getElementById('fraCartClear').addEventListener('click', () => {
+  asCart.length = 0;
+  sfx.close();
+  updateCartBadge();
+  renderCart();
+  renderAsDetail();
+});
+
+document.getElementById('fraCartDownloadAll').addEventListener('click', async () => {
+  if (asCart.length === 0) return;
+  sfx.click();
+  const items = [...asCart];
+  asCart.length = 0;
+  updateCartBadge();
+  renderCart();
+  for (const item of items) {
+    const lienRaw = item.ld.allEps && item.ld.allEps[item.lecteur] ? item.ld.allEps[item.lecteur][item.epIdx] : '';
+    const lienId = lienRaw.startsWith('lien:') ? lienRaw.split(':')[1] : '';
+    await window.api.franimeStartDownload({
+      animeTitle: item.animeTitle,
+      saisonTitle: item.saisonTitle,
+      epIdx: item.epIdx, lang: item.lang, lienId,
+      jeton: item.ld.jeton || '',
+      embedUrl: lienRaw.startsWith('http') ? lienRaw : '',
+      startEp: item.startEp,
+    });
+  }
+});
 
 function closeFranime() {
   document.getElementById('franimeOverlay').classList.add('hidden');
@@ -3406,7 +3520,7 @@ function renderAsDetail() {
       }
     }
     const hasEps = open && !s.disabled && asSaisonEps[s.path] && !asSaisonEps[s.path].loading && !asSaisonEps[s.path].error;
-    const dlAllBtn = hasEps ? `<button class="fra-dl-all-btn" data-frasaison="${idx}" title="Tout telecharger">${icon('download')} Tout</button>` : '';
+    const dlAllBtn = hasEps ? `<button class="fra-dl-all-btn" data-frasaison="${idx}" title="Ajouter toute la saison au panier">${icon('cart')} Tout</button>` : '';
     return `
       <div class="fra-saison">
         <div class="fra-saison-head" data-frasaison="${idx}">
@@ -3452,17 +3566,20 @@ function renderAsEp(slug, saison, saisonIdx, epIdx, data) {
     if (!hasEp) continue;
 
     const key = asEpKey(slug, saison.path, epIdx, lang);
-    const status = asDownloads.done.has(key) ? 'ok' : asDownloads.current === key ? 'busy' : '';
+    const inCart = asCart.some((c) => c.key === key);
+    const inQueue = asHistory.some((h) => h.key === key && (h.phase === 'queued' || h.phase === 'browser' || h.phase === 'downloading'));
+    const status = asDownloads.done.has(key) ? 'ok' : asDownloads.current === key ? 'busy' : inQueue ? 'busy' : '';
     const error = asDownloads.errors.get(key);
     if (error) errors.push(error);
 
-    const lecteurCount = ld.lecteurCount || 1;
     const label = lang.toUpperCase();
 
     if (status === 'ok') {
       langButtons.push(`<span class="fra-status ok">${icon('check')} ${label}</span>`);
     } else if (status === 'busy') {
       langButtons.push(`<span class="fra-status busy">${label}…</span>`);
+    } else if (inCart) {
+      langButtons.push(`<span class="fra-status carted">${icon('cart')} ${label}</span>`);
     } else {
       langButtons.push(`<button class="fra-lang-btn" data-fraep="${epIdx}" data-frasaison="${saisonIdx}" data-fralang="${lang}" data-lecteur="${bestLecteur(ld, epIdx)}">${label}</button>`);
     }
@@ -3482,7 +3599,6 @@ function renderAsEp(slug, saison, saisonIdx, epIdx, data) {
 document.getElementById('franimeDetail').addEventListener('click', async (e) => {
   const dlAllBtn = e.target.closest('.fra-dl-all-btn');
   if (dlAllBtn && asAnimeCache) {
-    sfx.click();
     const saisonIdx = parseInt(dlAllBtn.dataset.frasaison, 10);
     const saison = asAnimeCache.saisons[saisonIdx];
     if (!saison) return;
@@ -3493,22 +3609,13 @@ document.getElementById('franimeDetail').addEventListener('click', async (e) => 
     const ld = (saisonData.langData || {})[lang];
     if (!ld) return;
     const epCount = ld.allEps && ld.allEps[1] ? ld.allEps[1].length : 0;
-    let queued = 0;
     for (let i = 0; i < epCount; i++) {
       const key = asEpKey(asAnimeCache.slug, saison.path, i, lang);
       if (asDownloads.done.has(key)) continue;
       const lecteur = bestLecteur(ld, i);
-      const lienRaw = ld.allEps && ld.allEps[lecteur] ? ld.allEps[lecteur][i] : '';
-      const lienId = lienRaw.startsWith('lien:') ? lienRaw.split(':')[1] : '';
-      await window.api.franimeStartDownload({
-        animeTitle: asAnimeCache.title || asAnimeCache.slug.replace(/-/g, ' '),
-        saisonTitle: saison.title || `S${String(saisonIdx + 1).padStart(2, '0')}`,
-        epIdx: i, lang, lienId, jeton: ld.jeton || '',
-        embedUrl: lienRaw.startsWith('http') ? lienRaw : '',
-        startEp: saison.startEp || null,
-      });
-      queued++;
+      addToCart(asAnimeCache, saison, saisonIdx, i, lang, lecteur, ld);
     }
+    sfx.click();
     return;
   }
 
@@ -3539,7 +3646,7 @@ document.getElementById('franimeDetail').addEventListener('click', async (e) => 
     if (!langEpData) return;
 
     const lecteur = langBtn.dataset.lecteur ? parseInt(langBtn.dataset.lecteur, 10) : bestLecteur(langEpData, epIdx);
-    startAsDownload(asAnimeCache, saison, saisonIdx, epIdx, lang, lecteur, langEpData);
+    addToCart(asAnimeCache, saison, saisonIdx, epIdx, lang, lecteur, langEpData);
   }
 });
 
@@ -3593,7 +3700,7 @@ function showAsLecteurPicker(anchor, anime, saison, saisonIdx, epIdx, lang, ld) 
     const item = ev.target.closest('.fra-lecteur-item');
     if (item && !item.disabled) {
       picker.remove();
-      startAsDownload(anime, saison, saisonIdx, epIdx, lang, parseInt(item.dataset.lecteur, 10), ld);
+      addToCart(anime, saison, saisonIdx, epIdx, lang, parseInt(item.dataset.lecteur, 10), ld);
     }
   });
 
