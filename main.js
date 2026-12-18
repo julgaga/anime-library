@@ -2798,16 +2798,17 @@ async function franimeProcessOne(params, filename, destDir) {
 
   const fraSession = getFranimeSession();
   const win = new BrowserWindow({
-    width: 800, height: 600,
+    width: 400, height: 300,
     title: `Anime-Sama — ${animeTitle} EP${epNum}`,
     autoHideMenuBar: true, skipTaskbar: true,
-    opacity: 0, focusable: false,
     webPreferences: {
       session: fraSession,
       nodeIntegration: false, contextIsolation: true,
       sandbox: false, webSecurity: false,
     },
   });
+  win.showInactive();
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.focus();
   franimeBrowserWin = win;
 
   win.webContents.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
@@ -3115,33 +3116,6 @@ async function franimeProcessOne(params, filename, destDir) {
   sendFranimeEvent({ phase: 'browser', key: filename, filename });
 
   win.webContents.on('did-finish-load', () => {
-    // Inject ad-removal CSS + JS to strip overlays, fake buttons, and ad containers
-    if (!win.isDestroyed()) {
-      win.webContents.insertCSS(`
-        [class*="ad-"], [class*="ads-"], [id*="ad-"], [id*="ads-"],
-        [class*="popup"], [class*="overlay"]:not(video):not([class*="player"]),
-        [class*="banner"], [class*="sponsor"],
-        iframe[src*="ad"], iframe[src*="pop"], iframe[src*="banner"],
-        div[onclick]:not([class*="play"]):not([class*="player"]),
-        a[target="_blank"][href*="?"] { display: none !important; pointer-events: none !important; }
-      `).catch(() => {});
-      win.webContents.executeJavaScript(`
-        (function() {
-          // Remove onclick handlers on body/document that open ad tabs
-          document.body.removeAttribute('onclick');
-          // Kill ad-opening event listeners via overlay div
-          var cover = document.createElement('style');
-          cover.textContent = '[class*="popunder"], [class*="preroll"], [class*="adblock"] { display:none!important; }';
-          document.head.appendChild(cover);
-          // Remove elements that look like ad overlays
-          document.querySelectorAll('div[onclick], a[onclick]').forEach(function(el) {
-            var r = el.getBoundingClientRect();
-            if (r.width > 300 && r.height > 200 && !el.querySelector('video')) el.remove();
-          });
-        })()
-      `).catch(() => {});
-    }
-
     setTimeout(async () => {
       if (win.isDestroyed() || downloading) return;
       try {
