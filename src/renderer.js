@@ -3264,6 +3264,23 @@ const asDownloads = { current: null, done: new Set(), errors: new Map() };
 const asHistory = [];
 const asCart = [];          // { animeTitle, slug, saisonTitle, saisonPath, epIdx, absNum, lang, startEp, lecteur, ld }
 
+function saveCart() {
+  const slim = asCart.map(({ ld, ...rest }) => rest);
+  try { localStorage.setItem('shelf-cart', JSON.stringify(slim)); } catch {}
+}
+
+function restoreCart() {
+  try {
+    const raw = localStorage.getItem('shelf-cart');
+    if (!raw) return;
+    const items = JSON.parse(raw);
+    if (!Array.isArray(items)) return;
+    items.forEach((item) => { item.ld = null; asCart.push(item); });
+    updateCartBadge();
+  } catch {}
+}
+restoreCart();
+
 function openFranime() {
   document.getElementById('franimeOverlay').classList.remove('hidden');
   document.getElementById('franimePanel').classList.remove('hidden');
@@ -3306,6 +3323,7 @@ function addToCart(anime, saison, saisonIdx, epIdx, lang, lecteur, ld) {
   });
   sfx.click();
   updateCartBadge();
+  saveCart();
   renderAsDetail();
 }
 
@@ -3313,6 +3331,7 @@ function removeFromCart(key) {
   const idx = asCart.findIndex((c) => c.key === key);
   if (idx >= 0) asCart.splice(idx, 1);
   updateCartBadge();
+  saveCart();
   renderCart();
   renderAsDetail();
 }
@@ -3360,6 +3379,7 @@ document.getElementById('fraCartClear').addEventListener('click', () => {
   asCart.length = 0;
   sfx.close();
   updateCartBadge();
+  saveCart();
   renderCart();
   renderAsDetail();
 });
@@ -3370,15 +3390,26 @@ document.getElementById('fraCartDownloadAll').addEventListener('click', async ()
   const items = [...asCart];
   asCart.length = 0;
   updateCartBadge();
+  saveCart();
   renderCart();
+  const ldCache = {};
   for (const item of items) {
-    const lienRaw = item.ld.allEps && item.ld.allEps[item.lecteur] ? item.ld.allEps[item.lecteur][item.epIdx] : '';
+    let ld = item.ld;
+    if (!ld) {
+      if (!ldCache[item.saisonPath]) {
+        const res = await window.api.franimeEpisodes(item.slug, item.saisonPath);
+        if (res && res.ok) ldCache[item.saisonPath] = (res.langData || {})[item.lang];
+      }
+      ld = ldCache[item.saisonPath];
+    }
+    if (!ld) continue;
+    const lienRaw = ld.allEps && ld.allEps[item.lecteur] ? ld.allEps[item.lecteur][item.epIdx] : '';
     const lienId = lienRaw.startsWith('lien:') ? lienRaw.split(':')[1] : '';
     await window.api.franimeStartDownload({
       animeTitle: item.animeTitle,
       saisonTitle: item.saisonTitle,
       epIdx: item.epIdx, lang: item.lang, lienId,
-      jeton: item.ld.jeton || '',
+      jeton: ld.jeton || '',
       embedUrl: lienRaw.startsWith('http') ? lienRaw : '',
       startEp: item.startEp,
     });
